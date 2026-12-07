@@ -69,5 +69,18 @@ The beta isn't code-signed (ADR-025), so Windows SmartScreen warns the first tim
 2. On Windows, with the version already set in `Cargo.toml`, run `powershell -ExecutionPolicy Bypass -File scripts\release-windows.ps1`. It builds the release programs, then the installer, and writes the SHA-256 next to it.
 3. Try it as a downloader would. Run `dist\Focal-Setup.exe`, start Focal from the Start menu, open a new terminal and run `focal status`. Then uninstall it from Installed apps and check that the Start menu entry, the `focal` command and `focal://` links are gone.
 4. Add it to the release with the Mac download: `gh release upload v1.2.3 dist/Focal-Setup.exe dist/Focal-Setup.exe.sha256`. The newest one is then always at https://github.com/ellaboevans/focal/releases/latest/download/Focal-Setup.exe.
+5. Once the release is published, update the winget listing (below).
+
+### winget
+
+Focal is listed in the Windows Package Manager as `EvansElabo.Focal`, so `winget install focal` installs it and `winget upgrade focal` updates it. The listing is a set of manifests in Microsoft's [winget-pkgs](https://github.com/microsoft/winget-pkgs) repository, under `manifests/e/EvansElabo/Focal/<version>/`. `packaging/winget/` keeps a copy of the first ones (1.3.0), written by hand.
+
+For each new release, after it's published, submit the new version with Microsoft's `wingetcreate` (`winget install Microsoft.WingetCreate`), signed in to GitHub:
+
+    wingetcreate update EvansElabo.Focal --version 1.2.3 --urls https://github.com/ellaboevans/focal/releases/download/v1.2.3/Focal-Setup.exe --submit
+
+It downloads the installer, works out its SHA-256, copies the rest from the current manifests, and opens a pull request to winget-pkgs from your fork of it. Use the versioned URL, not `releases/latest`: a manifest pins one file. Microsoft's checks run on the pull request (validation, an install test and a malware scan), and a moderator merges it, usually within a few days. `winget` then offers the update.
+
+The installer must keep working silently (`/VERYSILENT`), as winget runs it that way. A silent install skips the "Start Focal" box, so `focal.iss` starts Focal again afterwards only if it was running.
 
 The icon is `assets/focal.ico`, made from the 1024 px image in `assets/AppIcon.icns`. `build.rs` puts it and the version into `focal.exe` and `focal-cli.exe`.

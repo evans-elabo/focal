@@ -68,10 +68,26 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\focal.exe"; Description: "Start Focal"; Flags: nowait postinstall skipifsilent
+; A silent install (winget, an update) has no "Start Focal" box: start it
+; again only if it was running, so an update doesn't leave it stopped.
+Filename: "{app}\focal.exe"; Flags: nowait; Check: RestartAfterSilentInstall
 
 [Code]
 const
   EnvKey = 'Environment';
+
+var
+  WasRunning: Boolean;
+
+function FocalRunning: Boolean;
+begin
+  Result := (FindWindowByClassName('FocalMain') <> 0) or (FindWindowByWindowName('Focal Settings') <> 0);
+end;
+
+function RestartAfterSilentInstall: Boolean;
+begin
+  Result := WizardSilent and WasRunning;
+end;
 
 { Quit a running Focal (and its settings window), so its files can be
   replaced or removed: ask it to quit, give it a moment, then end what's left. }
@@ -80,12 +96,14 @@ var
   Cli: string;
   Code, I: Integer;
 begin
+  if FocalRunning then
+    WasRunning := True;
   Cli := ExpandConstant('{app}\focal.com');
   if FileExists(Cli) then
     Exec(Cli, 'quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
   for I := 1 to 20 do
   begin
-    if (FindWindowByClassName('FocalMain') = 0) and (FindWindowByWindowName('Focal Settings') = 0) then
+    if not FocalRunning then
       Break;
     Sleep(150);
   end;
