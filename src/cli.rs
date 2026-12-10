@@ -18,6 +18,12 @@ pub fn run(args: &[String]) -> i32 {
             print!("{HELP}");
             return 0;
         }
+        // Also here, not only in main.rs: on Windows `focal` in a terminal
+        // is focal.com, this program on its own.
+        Some("--version") => {
+            println!("focal {}", env!("CARGO_PKG_VERSION"));
+            return 0;
+        }
         Some("get") => return get(&args[1..]),
         _ => {}
     }
