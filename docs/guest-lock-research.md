@@ -125,6 +125,14 @@ The honest name is a **privacy lock for people you trust**. That's how Lockpaw, 
 
 **Windows is weaker than the Mac** because Ctrl+Alt+Del can't be blocked. Task Manager can end Focal; the watchdog then locks the PC, so the guest still ends up at the sign-in screen.
 
+**Spike S12 (2026-12-12, [RESULT](../spikes/guest-lock-windows/RESULT.md))** ran this design by hand on Windows 11 26H2. What it changed in the table above:
+- **Barrier:** one host-backdrop window per display, clipped by a window region to the work area less the hole (separate tiles showed seams), and a clear click catcher over the taskbar; marking it full-screen wasn't needed. Start and Task View opened from the keyboard are stopped by the filter.
+- **Keyboard filter:** 19 shortcuts held, the Windows key masked rather than dropped (so Win+L still locks). Ctrl+Alt+Tab was seen and dropped.
+- **Touchpad gestures get through:** a four-finger swipe reaches the next desktop for 0.7–1 s before the locked window can be brought back, and a swipe up shows Task View above the blur, with every open window.
+- **Watchdog:** `SetForegroundWindow` works from the background after sending a key that does nothing; Task Manager stays under the blur unless set Always on top.
+- **Unlock:** Hello's prompt shows above the barrier; its owner must have focus for the fingerprint to work.
+- **Failing closed:** the helper must be started under Explorer, not as Focal's child, or Task Manager's End task ends both.
+
 ## 5. Inside the locked window: the browser
 
 Locking a window doesn't change what that window can do. In the owner's normal browser window, a guest can:
@@ -231,10 +239,7 @@ Questions to answer:
 
 Barrier overlay, low-level hook, foreground watchdog, mutual watchdog with `LockWorkStation`, Hello unlock, the Win+L fallback, and the same core.
 
-**Spike first:**
-- Task Manager reaching the front, and elevated windows;
-- touchpad gestures;
-- how the taskbar behaves when the overlay is marked full-screen.
+**Spike first:** done, S12 ([RESULT](../spikes/guest-lock-windows/RESULT.md)). Left open: stopping touchpad swipes (or stating them as a limit), face recognition in Hello's prompt, two displays.
 
 ### Linux
 
@@ -293,5 +298,5 @@ Later, after the desktop backends (`docs/linux-research/`). Wayland gives an ord
 - `hide()` from a background app;
 - the screen-unlocked signal;
 - whether a standard Windows user can write the per-user policy values;
-- Windows touchpad gestures;
-- whether shell surfaces draw above a topmost full-screen window.
+- Windows touchpad gestures (S12: they get through; see §4);
+- whether shell surfaces draw above a topmost full-screen window (S12: Hello's prompt, Task View and an unidentified `explorer.exe` band do; Start and the taskbar's flyouts were stopped before they opened).

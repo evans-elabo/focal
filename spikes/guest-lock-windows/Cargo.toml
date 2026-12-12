@@ -1,0 +1,42 @@
+[package]
+name = "guest-lock-windows"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Spike S12: can Focal lock a Windows PC to chosen windows? Barrier, keyboard filter, watchdog, Windows Hello, sign-in signal, fail-closed helper (docs/guest-lock-research.md §4)"
+
+[dependencies]
+# Only for the real Strict key list (`focal_core::lock::windows_drops`).
+focal-core = { path = "../../crates/core" }
+
+[target.'cfg(windows)'.dependencies]
+windows-core = "0.62"
+windows-future = "0.3"
+windows-numerics = "0.3"
+windows = { version = "0.62", features = [
+  "Foundation",
+  "Security_Credentials_UI",
+  "System",
+  "UI",
+  "UI_Composition",
+  "UI_Composition_Desktop",
+  "Win32_Foundation",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi",
+  "Win32_Security",
+  "Win32_System_Com",
+  "Win32_System_LibraryLoader",
+  "Win32_System_RemoteDesktop",
+  "Win32_System_Shutdown",
+  "Win32_System_Threading",
+  "Win32_System_WinRT",
+  "Win32_System_WinRT_Composition",
+  "Win32_UI_Accessibility",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+# Standalone: spikes never join the app workspace.
+[workspace]

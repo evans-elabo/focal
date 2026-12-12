@@ -112,7 +112,7 @@ Option 3, named **Guest Lock**, described everywhere it is offered as *a privacy
   - if Focal and its helper are both stopped (`kill -9` on both, `pkill -9 focal`), or a macOS release drops the lock call, the lock ends when Focal stops;
   - a locked window that reaches under the Dock, or is full screen (where the menu bar shows on hover), leaves the Dock or menu bar clickable through its hole; the watchdog hides what that opens;
   - an app the owner had hidden before the lock, brought forward by the guest, is shown when the lock ends.
-- **Follow-up work:** the site; Windows (barrier, low-level keyboard hook, foreground watchdog, `LockWorkStation`, Windows Hello; research §4).
+- **Follow-up work:** the site; Windows (barrier, low-level keyboard hook, foreground watchdog, `LockWorkStation`, Windows Hello; research §4). Spike S12 (`spikes/guest-lock-windows/RESULT.md`) found all of them work with no rights. It also found what the Windows build needs: one region-clipped barrier window per display, a helper started under Explorer, and Hello's owner window activated first. One decision is left before it is built: touchpad swipes reach another desktop for up to a second and show Task View above the blur, so either stop them or state them as a limit.
 
 ## Revisit when
 - A macOS release changes window levels, the unlock prompt's level, or the session record's lock key.
