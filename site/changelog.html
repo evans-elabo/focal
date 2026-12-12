@@ -223,7 +223,7 @@ time { color: var(--dimmer); font-size: 14px; }
   <div class="wrap intro">
     <div class="eyebrow">Changelog</div>
     <h1 class="two-tone">What's new in Focal. <span>Every release, newest first.</span></h1>
-    <p class="lede">The current version is <b data-current-version>1.5.0</b>. Each release lists what changed and who helped, and the end of the page explains when and how releases are made.</p>
+    <p class="lede">The current version is <b data-current-version>1.6.0</b>. Each release lists what changed and who helped, and the end of the page explains when and how releases are made.</p>
     <section class="yours" id="yours" hidden aria-labelledby="yours-title">
       <span class="yours-dot" aria-hidden="true"></span>
       <div class="yours-text">
@@ -236,16 +236,42 @@ time { color: var(--dimmer); font-size: 14px; }
 
   <div class="wrap layout">
     <div>
-      <!-- Newest first. For a release, once it's published on GitHub: add
+      <!-- Newest first. For a release, in its release PR, which is merged
+           only after the release is published (docs/releasing.md): add
            an <article class="release is-current"> at the top with
            data-version, hide the "Current" badge of the one below and take
            is-current off it, and update the version in the intro, the side
            card and the footer. -->
       <div class="releases">
-        <article class="release is-current" id="v1.5.0" data-version="1.5.0" data-date="10 December 2026" aria-labelledby="v1.5.0-title">
+        <article class="release is-current" id="v1.6.0" data-version="1.6.0" data-date="12 December 2026" aria-labelledby="v1.6.0-title">
+          <div class="rel-head">
+            <a class="version" href="#v1.6.0">1.6.0</a>
+            <span class="badge current">Current</span>
+            <time datetime="2026-12-12">12 December 2026</time>
+          </div>
+          <h2 class="rel-title" id="v1.6.0-title">Guest Lock, and Focal from your phone</h2>
+          <p class="rel-summary">Lend your computer without lending everything on it, and change Focal from your phone over your own Wi-Fi. On 1.5.0, choose <b>Update to Focal 1.6.0…</b> in Focal's menu.</p>
+          <h4>New</h4>
+          <ul>
+            <li><b>Guest Lock.</b> Lend your computer for a film or a game without lending everything on it. Press <kbd>⌃⌥⌘L</kbd> on the Mac or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> on Windows, or choose <b>Lock to This Window</b> in the menu, to lock it to the window in front and your pinned windows. Everything else stays under the blur and can't be clicked. A click elsewhere, or another app coming forward, asks for you, and Cancel goes back to the locked window. Only you can unlock, at the computer: Focal never sees your password, fingerprint or PIN. <b>Strict</b> also blocks the shortcuts that switch apps, and a <b>time limit</b> blurs the locked windows too when it runs out. If Focal is stopped during a lock, the computer goes to its lock screen. It's a privacy lock for guests you trust, not a security boundary.</li>
+            <li><b>On the Mac,</b> you unlock with Touch ID or your password. In More settings › Guest Lock you can choose several windows, and <b>Open a Guest Window</b> for Chrome, Edge or Brave, so a guest can't reach the sites you're signed in to. Strict asks for Accessibility the first time you choose it; it's the only thing in Focal that does.</li>
+            <li><b>On Windows,</b> you unlock with Windows Hello (PIN, fingerprint or face), and Focal won't lock until it's set up. Strict needs no permission. A four-finger swipe can show another desktop for about a second before the lock comes back.</li>
+            <li><b>Control Focal from your phone (beta).</b> Turn on <b>Control from your phone</b> (More settings › Phone on the Mac, Settings › Phone on Windows), choose <b>Pair a phone…</b>, scan the code and click <b>Allow</b> when both screens show the same four digits. Your phone can then change the blur, the look, your apps and settings. Phone and computer talk directly over your own Wi-Fi, encrypted; nothing goes through the internet, and it's off until you turn it on. If the page doesn't open (Chrome on Android can't find <code>.local</code> names), choose <b>Use Address</b>.</li>
+            <li><b>On the Mac,</b> your phone can also start Guest Lock: choose the windows, Basic or Strict and a time limit, then <b>Lock Now</b>. It can lock your Mac but never unlock it.</li>
+            <li><b>On Windows,</b> the first time, <b>Allow through firewall…</b> adds one rule, for private networks only, after Windows' administrator prompt.</li>
+          </ul>
+          <h4>Fixed</h4>
+          <ul>
+            <li><b>On Windows,</b> the icon in the notification area could disappear for good when Windows was slow to show it, and the log filled up.</li>
+            <li><b>On Windows,</b> Focal now tells Windows which versions it supports, so the updater sees Windows 11 instead of Windows 8 and is offered every update meant for it.</li>
+          </ul>
+          <p class="rel-links"><a href="https://github.com/ellaboevans/focal/releases/tag/v1.6.0">Release on GitHub</a><a href="https://github.com/ellaboevans/focal/compare/v1.5.0...v1.6.0">Every change since 1.5.0</a></p>
+        </article>
+
+        <article class="release" id="v1.5.0" data-version="1.5.0" data-date="10 December 2026" aria-labelledby="v1.5.0-title">
           <div class="rel-head">
             <a class="version" href="#v1.5.0">1.5.0</a>
-            <span class="badge current">Current</span>
+            <span class="badge current" hidden>Current</span>
             <time datetime="2026-12-10">10 December 2026</time>
           </div>
           <h2 class="rel-title" id="v1.5.0-title">Focal updates itself</h2>
@@ -414,14 +440,15 @@ time { color: var(--dimmer); font-size: 14px; }
         <div class="now">
           <img src="img/icon-256.png" width="48" height="48" alt="">
           <div>
-            <div class="now-version" data-current-version>1.5.0</div>
-            <div class="now-date" data-current-date>Released 10 December 2026</div>
+            <div class="now-version" data-current-version>1.6.0</div>
+            <div class="now-date" data-current-date>Released 12 December 2026</div>
           </div>
         </div>
       </div>
       <nav class="card" aria-label="Releases">
         <div class="card-label">Releases</div>
         <ul class="toc">
+          <li><a href="#v1.6.0"><span class="v">1.6.0</span><span>Guest Lock, and Focal from your phone</span></a></li>
           <li><a href="#v1.5.0"><span class="v">1.5.0</span><span>Focal updates itself</span></a></li>
           <li><a href="#v1.4.0"><span class="v">1.4.0</span><span>The apps behind the blur</span></a></li>
           <li><a href="#v1.3.0"><span class="v">1.3.0</span><span>Focal for Windows (beta)</span></a></li>
@@ -437,7 +464,7 @@ time { color: var(--dimmer); font-size: 14px; }
 
 <footer>
   <div class="wrap">
-    <p class="made"><img src="img/favicon-64.png" alt=""><span>Focal <span data-current-version>1.5.0</span> · Made by Evans Elabo ·</span><a href="https://www.linkedin.com/in/evanselabo">Follow on LinkedIn</a></p>
+    <p class="made"><img src="img/favicon-64.png" alt=""><span>Focal <span data-current-version>1.6.0</span> · Made by Evans Elabo ·</span><a href="https://www.linkedin.com/in/evanselabo">Follow on LinkedIn</a></p>
     <p><a href="/windows">Windows install guide</a> · <a href="https://github.com/ellaboevans/focal">GitHub</a> · <a href="https://github.com/ellaboevans/focal/blob/main/LICENSE">MIT licence</a></p>
   </div>
 </footer>

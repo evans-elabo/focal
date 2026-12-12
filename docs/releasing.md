@@ -45,22 +45,29 @@ Losing it would mean no installed Focal accepts another update, so keep that bac
 
 ## Making a release
 
-1. Set the version in `Cargo.toml`, commit, and tag it (`git tag v1.2.3`).
-2. Run `./scripts/release.sh`. It checks the certificate and the credentials, builds the universal app with the hardened runtime and a secure timestamp, and checks the signature. It then sends the app to Apple and staples the ticket. Finally it builds the disk image, signs it, notarizes and staples that too, and checks both the way Gatekeeper will. Last, it signs the disk image with the update key, into `dist/Focal.dmg.sparkle`. Each notarization usually takes a few minutes.
-3. Try it as a downloader would: open `dist/Focal.dmg`, drag Focal to Applications and start it. `spctl -a -vv /Applications/Focal.app` should say `source=Notarized Developer ID`.
-4. Publish it, keeping the file name `Focal.dmg`:
+Everything for a release goes in **one pull request**, and it is merged only **after** the release is published. Merging deploys the site, so a changelog entry or feed item on `main` before the files are out would offer people an update they can't download yet.
 
-       gh release create v1.2.3 dist/Focal.dmg dist/Focal.dmg.sha256 --title "Focal 1.2.3" --notes "..."
+1. **The release PR**, on a branch such as `release/1.2.3`:
+   - the version in `Cargo.toml` (and `Cargo.lock`);
+   - the release in the site's changelog, `site/changelog.html`: a new `<article class="release is-current">` at the top of the list (copy the one below it, then take `is-current` off that one and hide its "Current" badge), a line in the side card's Releases list, and the new version in the intro, the side card, the footer and the home page's download button. The update window's notes come from this entry, leaving out lines that start "On Windows" for the Mac and "On the Mac" for Windows, so write it for the people updating;
+   - anything in the README or the site that the release makes untrue.
 
-   The download link then always points at the newest release:
+   Push it and open the PR, but don't merge it yet.
+2. **Tag the PR's head commit**, not `main`: `git tag v1.2.3` on the release branch, and push the tag.
+3. Run `./scripts/release.sh` at the tag. It checks the certificate and the credentials, builds the universal app with the hardened runtime and a secure timestamp, and checks the signature. It then sends the app to Apple and staples the ticket. Finally it builds the disk image, signs it, notarizes and staples that too, and checks both the way Gatekeeper will. Last, it signs the disk image with the update key, into `dist/Focal.dmg.sparkle`. Each notarization usually takes a few minutes.
+4. Try it as a downloader would: open `dist/Focal.dmg`, drag Focal to Applications and start it. `spctl -a -vv /Applications/Focal.app` should say `source=Notarized Developer ID`.
+5. Create the release as a draft, keeping the file name `Focal.dmg`:
+
+       gh release create v1.2.3 dist/Focal.dmg dist/Focal.dmg.sha256 --draft --verify-tag --title "Focal 1.2.3" --notes-file notes.md
+
+   On Windows, build the installer at the same tag (below), upload `Focal-Setup.exe` and `Focal-Setup.exe.sha256` to the draft, then publish it as the latest release. The download links then always point at the newest release:
    https://github.com/ellaboevans/focal/releases/latest/download/Focal.dmg
-5. Only after publishing, add the release to the site's changelog, `site/changelog.html`: a new `<article class="release is-current">` at the top of the list (copy the one below it, then take `is-current` off that one and hide its "Current" badge), a line in the side card's Releases list, and the new version in the intro, the side card, the footer and the home page's download button. The page treats its newest entry as the latest release, so adding it before the release is out would tell people on the previous version that an update they can't download yet is available. (`/api/release`, which the page also checks, is cached for an hour and can lag just after a release.)
-
-   In the same change, add it to the update feeds, on the Mac:
+6. **The update feeds**, on the Mac, on the release branch:
 
        scripts/add-to-appcast.py 1.2.3
 
-   For the Mac, it checks that the `Focal.dmg` on GitHub is the one in `dist/` and adds the release to `site/appcast/macos.xml`. For Windows, it downloads `Focal-Setup.exe` from the release, checks it against `Focal-Setup.exe.sha256`, signs it with the update key in your keychain and adds it to `site/appcast/windows.xml`. If the Windows installer isn't uploaded yet, it adds the Mac only; run it again once it is. The update window's notes come from the changelog entry, leaving out lines that start "On Windows" for the Mac and "On the Mac" for Windows. Once the site deploys, every Focal from the first version with the updater finds it within a day; the menu-bar or tray icon gets a dot, and the person clicks to install. So write the changelog entry for them.
+   For the Mac, it checks that the `Focal.dmg` on GitHub is the one in `dist/` and adds the release to `site/appcast/macos.xml`. For Windows, it downloads `Focal-Setup.exe` from the release, checks it against `Focal-Setup.exe.sha256`, signs it with the update key in your keychain and adds it to `site/appcast/windows.xml`. If the Windows installer isn't uploaded yet, it adds the Mac only; run it again once it is. Commit and push to the release PR.
+7. **Merge the PR with a merge commit** (not squash or rebase), so the tagged commit stays in `main`'s history. The site deploys, and every Focal from the first version with the updater finds the release within a day; the menu-bar or tray icon gets a dot, and the person clicks to install. (`/api/release` is cached for an hour, so the home page's version and size can lag a little.)
 
 Which number to raise is set out on that page, under "How releases work": patch for fixes, minor for new features, major only for breaking changes.
 
