@@ -67,7 +67,7 @@ pub fn frame(hwnd: HWND) -> RECT {
 
 /// Hidden by DWM though "visible": on another virtual desktop, or a
 /// suspended Store app.
-fn cloaked(hwnd: HWND) -> bool {
+pub fn cloaked(hwnd: HWND) -> bool {
     let mut c = 0u32;
     unsafe { DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &mut c as *mut _ as *mut _, size_of::<u32>() as u32) }.is_ok() && c != 0
 }

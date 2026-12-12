@@ -293,6 +293,34 @@ pub fn plan_locked(settings: &Settings, resolved: &Resolved, snapshot: &Snapshot
     Plan { overlays, effect, bypass: None }
 }
 
+/// The plan during a guest lock where the blur sits **under** the locked
+/// windows, as the overlay always sits under the window in front (Windows,
+/// spike S12): every display's overlay goes directly below the frontmost
+/// locked window, with holes for locked windows further down. A window in
+/// front of the locked ones is then whole and sharp, as it would be
+/// unlocked, and goes wholly under the blur when they come forward again;
+/// a dragged locked window needs no hole to follow it.
+///
+/// `below` is `None` when no locked window is on screen (minimised, on
+/// another desktop, or the time limit ran out): the adapter then puts the
+/// blur in front of every ordinary window, so everything is covered.
+pub fn plan_locked_under(settings: &Settings, resolved: &Resolved, snapshot: &Snapshot, locked: &[WindowId], active: bool) -> Plan {
+    let effect = effect_params(settings, resolved);
+    let top = snapshot.windows.iter().find(|w| locked.contains(&w.id)).map(|w| w.id);
+    let overlays = snapshot
+        .displays
+        .iter()
+        .map(|d| {
+            let mask = match top {
+                Some(top) if active => hole_mask(snapshot, d, Some(top), |w| locked.contains(&w.id)),
+                _ => Vec::new(),
+            };
+            OverlayPlan { display: d.id, visible: active, below: top, mask }
+        })
+        .collect();
+    Plan { overlays, effect, bypass: None }
+}
+
 /// Holes in display `d`'s overlay (which sits below window `below`) for
 /// the windows under it that `keep` says stay sharp. From the lowest such
 /// window up to the overlay, each window on the display is a step: cut out
