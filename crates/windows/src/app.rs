@@ -189,6 +189,8 @@ struct LockWatch {
     /// lock screen's windows are not intruders).
     session_locked: bool,
     task_view_at: f64,
+    /// The time limit ran out, and the owner was told.
+    time_up_said: bool,
     /// A settings file change, held until the lock ends.
     held_settings: Option<String>,
 }
@@ -853,8 +855,13 @@ impl Controller {
             return;
         }
         let now = self.now();
-        if self.engine.tick(now) {
+        // Said once, whichever noticed first: this or a command (`handle`
+        // moves the clock on too).
+        self.engine.tick(now);
+        if self.engine.lock().expired() && !self.guard.time_up_said {
+            self.guard.time_up_said = true;
             log::info!("guest lock: the time limit ran out; everything is blurred until the owner unlocks");
+            self.tray.notify("Time is up", "Everything is blurred until you unlock.");
             self.render();
         }
         guest::keep_above_taskbar();
