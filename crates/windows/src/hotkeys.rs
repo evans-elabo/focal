@@ -16,12 +16,16 @@ pub const LOCK_ID: i32 = 5;
 
 /// The lock hotkey, unless one of the person's own hotkeys is the same.
 pub fn lock_hotkey(taken: &ResolvedHotkeys) -> Option<Hotkey> {
-    let lock = focal_core::hotkey::parse_hotkey(focal_core::platform::LOCK_HOTKEY).ok().flatten()?;
-    let free = ![taken.toggle, taken.ignore_app, taken.settings, taken.pin].contains(&Some(lock));
-    if !free {
-        log::warn!("hotkey: {lock} is in use by another Focal action, so it won't lock");
-    }
-    free.then_some(lock)
+    let lock = lock_key()?;
+    (!taken_by_another(lock, taken)).then_some(lock)
+}
+
+fn lock_key() -> Option<Hotkey> {
+    focal_core::hotkey::parse_hotkey(focal_core::platform::LOCK_HOTKEY).ok().flatten()
+}
+
+fn taken_by_another(lock: Hotkey, taken: &ResolvedHotkeys) -> bool {
+    [taken.toggle, taken.ignore_app, taken.settings, taken.pin].contains(&Some(lock))
 }
 
 /// What each hotkey does.
@@ -85,6 +89,12 @@ fn modifiers(h: &Hotkey) -> HOT_KEY_MODIFIERS {
 
 /// Register the hotkeys on `hwnd`, replacing any registered before.
 pub fn register(hwnd: HWND, keys: &ResolvedHotkeys) {
+    // Said here, once per change of hotkeys, not each time the menu asks.
+    if let Some(lock) = lock_key()
+        && taken_by_another(lock, keys)
+    {
+        log::warn!("hotkey: {lock} is in use by another Focal action, so it won't lock");
+    }
     for id in IDS {
         unsafe {
             let _ = UnregisterHotKey(Some(hwnd), id);

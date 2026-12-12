@@ -385,7 +385,8 @@ impl Engine {
         let wanted = &self.settings.guest_lock;
         let strength = if wanted.strict && self.strict_available { Strength::Strict } else { Strength::Basic };
         if wanted.strict && !self.strict_available {
-            log::warn!("lock: Strict needs Accessibility, which Focal doesn't have; locking without the keyboard filter");
+            let why = if cfg!(target_os = "macos") { "needs Accessibility, which Focal doesn't have" } else { "can't filter the keyboard here" };
+            log::warn!("lock: Strict {why}; locking without the keyboard filter");
         }
         let limit = (wanted.time_limit > 0).then_some(wanted.time_limit as f64 * 60.0);
         match self.lock.start(windows, strength, limit, self.now) {

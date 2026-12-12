@@ -22,10 +22,18 @@ fn windows_resources() {
     let numbers = parts.iter().map(u16::to_string).collect::<Vec<_>>().join(",");
     let icon = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("assets").join("focal.ico");
     let icon = icon.display().to_string().replace('\\', "\\\\");
+    // Without this manifest Windows tells the programs, and WinSparkle in
+    // them, that they run on Windows 8 (6.2), so WinSparkle turned down
+    // every update that asked for Windows 11.
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    let manifest = out.join("focal.manifest");
+    std::fs::write(&manifest, MANIFEST).unwrap();
+    let manifest = manifest.display().to_string().replace('\\', "\\\\");
     // No #include: the constants are written out (VS_FF_*, VOS_NT_WINDOWS32,
     // VFT_APP), so no SDK include path is needed.
-    let rc = format!(
-        r#"1 ICON "{icon}"
+    let resource = |name: &str, description: &str, file: &str| {
+        format!(
+            r#"1 ICON "{icon}"
 1 VERSIONINFO
 FILEVERSION {numbers}
 PRODUCTVERSION {numbers}
@@ -40,11 +48,11 @@ BEGIN
     BLOCK "040904b0"
     BEGIN
       VALUE "CompanyName", "Focal\0"
-      VALUE "FileDescription", "Focal\0"
+      VALUE "FileDescription", "{description}\0"
       VALUE "FileVersion", "{version}\0"
-      VALUE "InternalName", "focal\0"
+      VALUE "InternalName", "{name}\0"
       VALUE "LegalCopyright", "MIT License\0"
-      VALUE "OriginalFilename", "focal.exe\0"
+      VALUE "OriginalFilename", "{file}\0"
       VALUE "ProductName", "Focal\0"
       VALUE "ProductVersion", "{version}\0"
     END
@@ -54,19 +62,20 @@ BEGIN
     VALUE "Translation", 0x409, 1200
   END
 END
+1 24 "{manifest}"
 "#
-    );
-    // Without this manifest Windows tells the programs, and WinSparkle in
-    // them, that they run on Windows 8 (6.2), so WinSparkle turned down
-    // every update that asked for Windows 11.
-    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    let manifest = out.join("focal.manifest");
-    std::fs::write(&manifest, MANIFEST).unwrap();
-    let manifest = manifest.display().to_string().replace('\\', "\\\\");
-    let rc = format!("{rc}1 24 \"{manifest}\"\n");
-    let path = out.join("focal.rc");
-    std::fs::write(&path, rc).unwrap();
-    embed_resource::compile(&path, embed_resource::NONE).manifest_optional().unwrap();
+        )
+    };
+    let compile = |rc: String, file: &str, bins: &[&str]| {
+        let path = out.join(file);
+        std::fs::write(&path, rc).unwrap();
+        embed_resource::compile_for(&path, bins, embed_resource::NONE).manifest_optional().unwrap();
+    };
+    compile(resource("focal", "Focal", "focal.exe"), "focal.rc", &["focal", "focal-cli"]);
+    // The helper that locks the PC if Focal is ended during a guest lock
+    // (ADR-038): Task Manager shows this description, so the two can be
+    // told apart.
+    compile(resource("focal-guard", "Focal Guest Lock guard", "focal-guard.exe"), "focal-guard.rc", &["focal-guard"]);
 }
 
 /// The application manifest (resource type 24, id 1): Windows 10 and 11,

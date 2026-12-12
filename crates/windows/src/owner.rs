@@ -11,12 +11,13 @@
 //!   Windows lets us: the click that asked was input to our process.
 
 use std::cell::Cell;
+use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 
 use focal_core::lock::Proof;
 use windows::Security::Credentials::UI::{UserConsentVerificationResult, UserConsentVerifier, UserConsentVerifierAvailability};
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint};
-use windows::Win32::System::WinRT::IUserConsentVerifierInterop;
+use windows::Win32::System::WinRT::{IUserConsentVerifierInterop, RO_INIT_MULTITHREADED, RoInitialize};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, Result, w};
 use windows_future::IAsyncOperation;
@@ -49,12 +50,44 @@ pub fn init(instance: HINSTANCE) -> Result<()> {
     Ok(())
 }
 
+/// The last answer to "is Windows Hello set up?": unknown, yes or no.
+static HELLO: AtomicU8 = AtomicU8::new(UNKNOWN);
+const UNKNOWN: u8 = 0;
+const YES: u8 = 1;
+const NO: u8 = 2;
+
 /// Whether Windows Hello can verify the owner: it is set up, with a PIN at
 /// least. Without it there is no prompt, so a lock would have only Win+L
 /// and signing back in to end it.
+///
+/// Asking Windows takes a moment, so a yes is remembered and checked again
+/// in the background for next time; a no or no answer yet is asked now, so
+/// Hello set up since is seen at once.
 pub fn can_verify() -> bool {
+    if HELLO.load(Relaxed) == YES {
+        check_soon();
+        return true;
+    }
+    ask_windows()
+}
+
+/// Ask Windows in the background (at start, and after each yes).
+pub fn check_soon() {
+    let _ = std::thread::Builder::new().name("focal-hello-check".into()).spawn(|| {
+        hello_set_up();
+    });
+}
+
+/// Ask Windows whether Hello is set up, now (for the settings window,
+/// off its UI thread).
+pub fn hello_set_up() -> bool {
+    let _ = unsafe { RoInitialize(RO_INIT_MULTITHREADED) };
+    ask_windows()
+}
+
+fn ask_windows() -> bool {
     let available = UserConsentVerifier::CheckAvailabilityAsync().and_then(|op| op.join());
-    match available {
+    let yes = match available {
         Ok(a) if a == UserConsentVerifierAvailability::Available => true,
         Ok(a) => {
             log::info!("Windows Hello: not available ({})", availability_name(a));
@@ -64,7 +97,9 @@ pub fn can_verify() -> bool {
             log::warn!("Windows Hello: could not ask ({e})");
             false
         }
-    }
+    };
+    HELLO.store(if yes { YES } else { NO }, Relaxed);
+    yes
 }
 
 fn availability_name(a: UserConsentVerifierAvailability) -> &'static str {

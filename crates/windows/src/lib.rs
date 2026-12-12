@@ -11,6 +11,8 @@ mod effect;
 mod env;
 mod guest;
 mod hotkeys;
+mod keyfilter;
+mod lockguard;
 mod login;
 mod overlay;
 mod owner;
@@ -36,6 +38,12 @@ pub fn settings() {
 /// (ADR-037). Returns the exit code.
 pub fn firewall(what: &str) -> i32 {
     phone::firewall(what)
+}
+
+/// `focal-guard.exe <focal pid>`: the helper that locks the PC if Focal
+/// is ended during a guest lock (ADR-038). Returns the exit code.
+pub fn lock_guard(args: &[String]) -> i32 {
+    lockguard::run(args)
 }
 
 /// Let the command line print to the terminal it was started from:
