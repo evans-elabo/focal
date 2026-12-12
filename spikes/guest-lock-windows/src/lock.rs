@@ -30,7 +30,8 @@ use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::{DWMWA_USE_HOSTBACKDROPBRUSH, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
-    CombineRgn, CreateRectRgn, DeleteObject, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint, RGN_DIFF, SetWindowRgn,
+    CombineRgn, CreateRectRgn, DeleteObject, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint, MonitorFromWindow, RGN_DIFF,
+    SetWindowRgn,
 };
 use windows::Win32::System::Com::{CLSCTX_ALL, CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -467,7 +468,7 @@ impl Lock {
         let mut after = self.locked;
         let blurs: Vec<HWND> = self.tiles.iter().filter(|t| !t.topmost).map(|t| t.hwnd).collect();
         for (i, b) in blurs.into_iter().enumerate() {
-            let prev = unsafe { GetWindow(b, GW_HWNDPREV) }.ok().filter(|p| !p.is_invalid());
+            let prev = shown_above(b);
             let target = if locked_shows || i > 0 {
                 (prev != Some(after)).then_some(after)
             } else {
@@ -633,6 +634,13 @@ impl Lock {
         } else if matches!(class.as_str(), "Progman" | "WorkerW" | "VirtualDesktopGestureSwitcher" | "VirtualDesktopHotkeySwitcher" | "MultitaskingViewFrame") {
             let back = self.bring_back();
             log!("front: {} (desktop or switcher); locked window sent back: {}", describe(w), ok(back));
+        } else if task_view(w, &class) {
+            // The shell won't hand the foreground back while Task View is
+            // open (run C3: refused, both times), so close it as a person
+            // would: Esc goes to the window in front, Task View itself.
+            hook::send(&[(VIRTUAL_KEY(0x1B), true), (VIRTUAL_KEY(0x1B), false)]);
+            log!("front: Task View {}; Esc sent to close it", describe(w));
+            unsafe { SetTimer(Some(self.main), T_AFTER, 300, None) };
         } else if shell(&class) {
             log!("front: shell {}", describe(w));
         } else {
@@ -729,6 +737,38 @@ impl Lock {
 
 fn ok(b: bool) -> &'static str {
     if b { "ok" } else { "refused" }
+}
+
+/// The nearest window above `w` that shows: hidden windows, and windows
+/// of other desktops (cloaked), are passed over. Run C2 compared with the
+/// raw `GW_HWNDPREV` while on another desktop, found a cloaked window
+/// there each time, and moved the blur 523 times.
+fn shown_above(w: HWND) -> Option<HWND> {
+    let mut p = w;
+    for _ in 0..256 {
+        p = unsafe { GetWindow(p, GW_HWNDPREV) }.ok().filter(|p| !p.is_invalid())?;
+        if unsafe { IsWindowVisible(p) }.as_bool() && !cloaked(p) {
+            return Some(p);
+        }
+    }
+    None
+}
+
+/// Task View: the shell's Xaml host over (nearly) the whole work area.
+/// Start, search and the notification centre use the same class, smaller.
+fn task_view(w: HWND, class: &str) -> bool {
+    if !class.starts_with("XamlExplorerHostIslandWindow") {
+        return false;
+    }
+    let f = frame(w);
+    let m = unsafe { MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST) };
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    if !unsafe { GetMonitorInfoW(m, &mut info) }.as_bool() {
+        return false;
+    }
+    let work = info.rcWork;
+    let area = |r: RECT| i64::from(r.right - r.left) * i64::from(r.bottom - r.top);
+    area(f) * 10 >= area(work) * 9
 }
 
 unsafe extern "system" fn on_front(_: HWINEVENTHOOK, _: u32, hwnd: HWND, id_object: i32, _: i32, _: u32, _: u32) {

@@ -128,7 +128,7 @@ The honest name is a **privacy lock for people you trust**. That's how Lockpaw, 
 **Spike S12 (2026-12-12, [RESULT](../spikes/guest-lock-windows/RESULT.md))** ran this design by hand on Windows 11 26H2. What it changed in the table above:
 - **Barrier:** one host-backdrop window per display, kept directly under the locked window as Focal's blur is kept under the window in front, with no hole, and a clear click catcher over the taskbar; marking it full-screen wasn't needed. A topmost blur with a hole was tried first: separate tiles showed seams, and with one window and a region, a window in front of the locked one showed only inside the hole. Start and Task View opened from the keyboard are stopped by the filter.
 - **Keyboard filter:** 19 shortcuts held, the Windows key masked rather than dropped (so Win+L still locks). Ctrl+Alt+Tab was seen and dropped.
-- **Touchpad gestures get through:** a four-finger swipe reaches the next desktop for 0.7–1 s before the locked window can be brought back, and a swipe up shows Task View above the blur, with every open window.
+- **Touchpad gestures get through, and are answered:** a four-finger swipe reaches the next desktop, blurred, for about a second before the locked window's desktop comes back; a swipe up opens Task View above the blur, which the watchdog closes with Esc in about 0.4 s.
 - **Watchdog:** `SetForegroundWindow` works from the background after sending a key that does nothing; Task Manager stays under the blur unless set Always on top.
 - **Unlock:** Hello's prompt shows above the barrier; its owner must have focus for the fingerprint to work.
 - **Failing closed:** the helper must be started under Explorer, not as Focal's child, or Task Manager's End task ends both.
@@ -239,7 +239,7 @@ Questions to answer:
 
 Barrier overlay, low-level hook, foreground watchdog, mutual watchdog with `LockWorkStation`, Hello unlock, the Win+L fallback, and the same core.
 
-**Spike first:** done, S12 ([RESULT](../spikes/guest-lock-windows/RESULT.md)). Left open: stopping touchpad swipes (or stating them as a limit), face recognition in Hello's prompt, two displays.
+**Spike first:** done, S12 ([RESULT](../spikes/guest-lock-windows/RESULT.md)). Left open: whether to turn touchpad gestures off during a lock (they are otherwise a brief, blurred limit), face recognition in Hello's prompt, two displays.
 
 ### Linux
 

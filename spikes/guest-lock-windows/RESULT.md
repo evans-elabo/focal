@@ -2,12 +2,12 @@
 
 **Question:** can Focal lock a Windows PC to chosen windows the way ADR-038 locks the Mac, with what docs/guest-lock-research.md §4 proposes (a barrier, a low-level keyboard hook, a foreground watchdog, Windows Hello, `LockWorkStation` when Focal dies), and no administrator rights?
 
-**Answer: yes, as the same kind of deterrent, with one gap the Mac doesn't have: touchpad swipes.** The blur works best as Focal's own does on Windows: under the locked window, not above everything with a hole. Run on 2026-12-12 on Windows 11 26H2 (build 26300), one 2560×1600 display with a precision touchpad, release build, no administrator rights. One automated test (the keys), the rest by hand: the log of each run, and what the person running it reported seeing. Each finding says which.
+**Answer: yes, as the same kind of deterrent.** Touchpad swipes can't be stopped, but they are answered: another desktop shows blurred for about a second, Task View flashes for 0.4 s. The blur works best as Focal's own does on Windows: under the locked window, not above everything with a hole. Run on 2026-12-12 on Windows 11 26H2 (build 26300), one 2560×1600 display with a precision touchpad, release build, no administrator rights. One automated test (the keys), the rest by hand: the log of each run, and what the person running it reported seeing. Each finding says which.
 
 | Question | Answer |
 |---|---|
 | Q1 Barrier | **Yes.** One blur window per display kept directly under the locked window, as Focal's blur sits under the window in front (no hole), and a clear click catcher over the taskbar. Every click outside the locked window was caught; windows in front stay whole and sharp. |
-| Q2 Keyboard filter | **Yes, except Ctrl+Alt+Del** (as expected). 19 shortcuts held in the automated test, and by hand. Touchpad swipes are not keys and get through. |
+| Q2 Keyboard filter | **Yes, except Ctrl+Alt+Del** (as expected). 19 shortcuts held in the automated test, and by hand. Touchpad swipes are not keys and get through (finding 5). |
 | Q3 Unlock | **Yes, with Windows Hello.** Its prompt shows above the barrier. Fingerprint and PIN work. Face didn't, for reasons not found. |
 | Q4 Watchdog | **Partly.** Windows that come forward are seen at once. Elevated ones (Task Manager) can't be minimised or pushed down; they stay under the blur unless set Always on top. Another desktop can be left only after Windows finishes its animation (0.7–1 s). |
 | Q5 Sign-in signal | **Yes.** `WTS_SESSION_UNLOCK` after Win+L or the fail-closed lock ends the lock. |
@@ -21,7 +21,7 @@ One binary, one mode per question (`src/main.rs` lists them). Nothing needs admi
   - The two earlier shapes are kept for comparison: `GL_SHAPE=region`, the blur topmost with the hole cut out by a window region and moved every 15 ms; `GL_SHAPE=tiles`, four topmost blurred windows around the hole. If the locked window is elevated, the blur can't go under it and the lock falls back to `region`.
   - **Every 100 ms** it puts the barrier back on top if something is above it, and checks that the locked window is on the current virtual desktop (`IVirtualDesktopManager`).
   - **The filter:** a `WH_KEYBOARD_LL` hook on its own thread, dropping what `focal_core::lock::windows_drops` lists. It only looks at a key when Ctrl, Alt or Win is held. The Windows key is either dropped or masked (`GL_WIN=mask`: let through, and on its release a key that does nothing, 0xE8, is sent first so Start doesn't open).
-  - **The watchdog:** `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)`. Another app's window coming forward is minimised and the locked window asked forward. The desktop, the desktop-switch screen or Task View coming forward sends the locked window forward.
+  - **The watchdog:** `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)`. Another app's window coming forward is minimised and the locked window asked forward. The desktop or the desktop-switch screen coming forward sends the locked window forward; Task View coming forward is sent Esc.
   - **Unlocking:** a caught click asks Windows Hello (`UserConsentVerifier` via `IUserConsentVerifierInterop::RequestVerificationForWindowAsync`) for an invisible 1×1 owner window at the centre of the click's display. `WTS_SESSION_UNLOCK` ends the lock too.
   - **The helper** (`GL_FAILCLOSED=lock`, the default) is described in finding 9.
 - **`keys`** injects 19 shortcuts with `SendInput`: once with no filter (the control), then with the filter dropping the Windows key, then masking it. A leak is a change of the front window, a new visible window, or another desktop.
@@ -68,17 +68,22 @@ Ctrl+Alt+Del passes: the hook sees it, Windows acts on it anyway.
 
 **Masking is the better choice for the Windows key:** it lets Win+L through (it locks the PC, which ends the lock: the fallback). Win+L itself wasn't pressed in these runs.
 
-### 5. Touchpad swipes are the gap ❌ (Q2, Q4)
-Gestures aren't keys, so the filter never sees them.
-- **Four fingers sideways** goes to the next desktop (by eye). With the `region` shape the barrier (topmost tool windows) was on the new desktop too, so everything there was blurred and a click asked for the owner (run A7). Not run with `below`.
-  - Asking the locked window forward brings its desktop back, but only from the foreground. From the background `SetForegroundWindow` returned true and nothing happened, 15 times (A7). Sending a key that does nothing (0xE8) first makes Windows allow it.
-  - Even then, Windows switches back only when its slide has finished: 0.7 and 1.0 s on the other desktop (A9).
-- **Three or four fingers up** opens Task View, **above the blur, with every open window as a thumbnail** (by eye, A9). It went away by itself after 1.4 s (the locked window came forward as the gesture ended). Whether a window could be picked in it wasn't tried.
+### 5. Touchpad swipes get through, but are blurred or closed at once ⚠️ (Q2, Q4)
+Gestures aren't keys, so the filter never sees them. The watchdog answers them instead.
 
-What could close it, none of it tried:
-- send the locked window forward as soon as Task View comes forward (its window class, `XamlExplorerHostIslandWindow`, is also Start's and the notification centre's, so it needs telling apart, perhaps by size);
-- turn three- and four-finger gestures off for the length of the lock (the touchpad settings under `HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad`); not known whether Windows applies a change at once, and a crash would leave them off until Focal next starts;
-- state it as a known limit, as the Mac states Mission Control in Basic.
+**Four fingers sideways** goes to the next desktop.
+- **It is blurred there.** The blur and the taskbar catcher are tool windows, which Windows shows on every desktop. With nothing of the locked window there to sit under, the blur goes on top of the ordinary windows, so everything is blurred and a click asks for the owner. By eye: run A7 (`region`) and C4 (`below`).
+- **Then the locked window's desktop comes back by itself.** The watchdog asks the locked window forward, which makes Windows switch back to its desktop.
+  - From the background, `SetForegroundWindow` returned true and nothing happened, 15 times (A7). Sending a key that does nothing (0xE8) first makes Windows allow it.
+  - Windows switches back only once its slide has finished. Time on the other desktop for one swipe: 0.7 and 1.0 s (A9), 1.3 s (C3), 1.1 and 0.9 s (C4). Several swipes in a row keep the person away longer (4.1 s in C2): each new slide must finish first.
+- With `below`, the blur on the other desktop must be ordered against the windows that show there, not against hidden windows from other desktops. C2 compared with the raw `GW_HWNDPREV`, found a cloaked window each time, and moved the blur 523 times; skipping hidden and cloaked windows brought that to 1 (C3, C4).
+
+**Three or four fingers up** opens Task View (the shell's `XamlExplorerHostIslandWindow`, over the whole work area), above the blur, with every open window as a thumbnail.
+- Picking a window in it (VS Code, C2) brought that app forward, and the watchdog minimised it at once: the person was back on the locked window (by eye).
+- Asking the locked window forward doesn't close it: the shell refused, both times (C3). It stayed until the person closed it (4.6 and 2.3 s).
+- **Sending Esc closes it**, as a person would. Task View is told apart from Start, search and the notification centre (the same window class) by its size: at least 90% of its display's work area. In C4 it closed **about 0.4 s** after it opened, four times out of four: 0.1 s to notice it, the rest Windows' own closing animation. By eye: "just a flash".
+
+What is left: a flash of Task View (0.4 s), and about a second on another desktop, blurred. Turning the touchpad gestures off for the length of the lock (under `HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad`) would stop both, but it changes the person's settings, a crash would leave them off, and it wasn't tried. The Mac states Mission Control in Basic as a known limit; this is milder.
 
 ### 6. Task Manager: reachable, and it can end Focal ⚠️ (Q4)
 Ctrl+Alt+Del then Task Manager works (runs B to B5). Task Manager is elevated:
@@ -120,15 +125,15 @@ Ending Focal from it locks the PC (finding 9).
 - Win+L by hand, and Ctrl+Alt+Del's Lock, Switch user and Sign out (they all lead to the sign-in screen, so they should end the lock the same way).
 - `GL_FULLSCREEN` (`ITaskbarList2::MarkFullscreenWindow`): the taskbar catcher made it unnecessary.
 - Two displays, displays changing during a lock, a locked window going full screen, minimised or closing.
-- With the `below` shape: swipes, Hello's prompt over it (C1: seen, it works), Task Manager not Always on top dropping under the blur, an elevated locked window (the fallback to `region`).
+- With the `below` shape: an elevated locked window (the fallback to `region`). Swipes (C2 to C4), Hello's prompt (C1) and Task Manager dropping under the blur once Always on top is off (C2, by eye) were run.
 - The locked app's own shortcuts (new window, Ctrl+N in a browser), and a focused elevated window (the hook sees nothing then).
-- Picking a window in Task View, clicking on the other desktop before the switch back.
+- Clicking on the other desktop before the switch back.
 - Notifications, the notification centre and quick settings opened with the mouse (the taskbar catcher takes those clicks).
 - Battery saver, sleep, and a standard (non-administrator) account.
 
 ## What it means for the Windows feature
 - **The same layers as the Mac work**, with no rights: the blur (one host-backdrop window per display, kept directly under the locked window, with no hole; a clear catcher over the taskbar), the hook (Windows key masked), the watchdog, Hello, `WTS_SESSION_UNLOCK`, and `LockWorkStation` from a helper started under Explorer.
 - **The blur can be Focal's own overlay**, in the same place in the order it already keeps (under the window in front, here the locked one), with the same rules (place again after a front change, leave the shell alone, fall back when the window is elevated). The lock adds the taskbar catcher, the watchdog and the click-to-unlock.
-- **Windows is weaker than the Mac in two places:** Ctrl+Alt+Del to Task Manager (it can end Focal, which locks the PC), and touchpad swipes (another desktop for up to a second; Task View shows every open window). The first is the research doc's known limit. **The second needs a decision before the feature is built:** stop it (turning gestures off, or closing Task View at once, both untried) or state it.
+- **Windows is weaker than the Mac in two places:** Ctrl+Alt+Del to Task Manager (it can end Focal, which locks the PC), and touchpad swipes (another desktop, blurred, for about a second; Task View for a 0.4 s flash). Both are known limits to state. Turning the gestures off during a lock is the one way left to stop swipes entirely; it would change the person's settings, so it is for the owner to decide.
 - **Hello must have focus** for fingerprint (and presumably face): the prompt's owner is activated first.
 - **No Hello, no unlock but Win+L.** The card should say so where Hello isn't set up.
