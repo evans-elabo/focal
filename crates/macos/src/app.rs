@@ -773,9 +773,73 @@ impl Controller {
                 let secret = self.phone.invite(&a.device, unix_now())?;
                 return Ok(json!({ "secret": secret }));
             }
+            // Guest Lock (ADR-038): the panel's card, from the phone.
+            Op::LockWindows => {
+                let chosen: Vec<u64> = self.lock_choice.iter().map(|(id, _)| *id).collect();
+                let windows: Vec<Value> = self.window_choices(&chosen).iter().map(|w| json!({ "id": w.id, "pid": w.pid, "label": w.label })).collect();
+                return Ok(json!({ "windows": windows }));
+            }
+            Op::LockAdd { id, pid } => {
+                let chosen: Vec<u64> = self.lock_choice.iter().map(|(id, _)| *id).collect();
+                if !self.window_choices(&chosen).iter().any(|w| w.id == *id && w.pid == *pid) {
+                    return Err("That window isn't on screen any more".into());
+                }
+                self.lock_choice.push((*id, *pid));
+            }
+            Op::LockRemove { id } => self.lock_choice.retain(|(w, _)| w != id),
+            Op::LockGuest { id } => {
+                let pid = self.lock_choice.iter().find(|(w, _)| w == id).map(|(_, pid)| *pid).ok_or("That window isn't in Guest Lock any more")?;
+                self.open_guest_window(pid);
+                if self.pending_guest.is_none() {
+                    return Err("Focal couldn't open a Guest window of that browser".into());
+                }
+            }
+            Op::LockNow => {
+                if self.lock_choice.is_empty() {
+                    return Err("Add a window for your guest first".into());
+                }
+                self.handle(Command::LockWindows(self.lock_choice.clone()), Source::Phone);
+                if !self.engine.lock().locked() {
+                    let why = if !owner::can_verify() {
+                        "This Mac has no login password, so nothing could unlock it."
+                    } else {
+                        "None of the chosen windows is on the Mac's screen now."
+                    };
+                    log::info!("guest lock: not started from a phone: {why}");
+                    return Err(why.into());
+                }
+                return Ok(json!({ "locked": true }));
+            }
         }
         self.update_status(false);
         Ok(Value::Null)
+    }
+
+    /// The Guest Lock card as a phone shows it: the chosen windows, a word
+    /// on any browser among them, and how it will lock. By window, never
+    /// by process (`focal_core::phone::state`).
+    fn phone_lock(&self) -> serde_json::Value {
+        use serde_json::json;
+        let card = self.lock_panel();
+        let browsers: Vec<serde_json::Value> = card
+            .browsers
+            .iter()
+            .filter_map(|b| {
+                let id = self.lock_choice.iter().find(|(_, pid)| *pid == b.pid)?.0;
+                Some(json!({ "id": id, "name": b.name, "guest": b.guest }))
+            })
+            .collect();
+        json!({
+            "windows": card.windows.iter().map(|w| json!({ "id": w.id, "name": w.name })).collect::<Vec<_>>(),
+            "browsers": browsers,
+            "strict": card.strict,
+            "strict_allowed": card.strict_allowed,
+            "time_limit": card.time_limit,
+            "hotkey": card.hotkey,
+            "waiting_for_guest": card.waiting_for_guest,
+            "can_verify": owner::can_verify(),
+            "accessibility_holder": card.accessibility_holder,
+        })
     }
 
     /// What a phone is shown (`focal_core::phone::state`): the state, the
@@ -823,6 +887,7 @@ impl Controller {
                 "checked": checked,
                 "changelog": controller::updates_url(),
             },
+            "lock": self.phone_lock(),
         });
         focal_core::phone::state(&status, &view, mac)
     }
