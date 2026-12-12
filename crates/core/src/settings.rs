@@ -27,7 +27,7 @@ pub struct Settings {
     pub gestures: Gestures,
     pub rules: Rules,
     pub hotkeys: Hotkeys,
-    /// Guest Lock (ADR-038). macOS only for now.
+    /// Guest Lock (ADR-038), on macOS and Windows.
     pub guest_lock: LockSettings,
 }
 
@@ -37,7 +37,8 @@ pub struct Settings {
 #[serde(default)]
 pub struct LockSettings {
     /// Also drop the keyboard shortcuts that switch apps or open
-    /// something new. Needs Accessibility; without it the lock is Basic.
+    /// something new. On macOS it needs Accessibility; without it the
+    /// lock is Basic.
     pub strict: bool,
     /// Minutes until the locked windows are covered too, until the owner
     /// unlocks. 0: no limit.
@@ -584,7 +585,14 @@ ignore_app = "ctrl+alt+shift+e"
 settings = "ctrl+alt+shift+comma"
 pin = "ctrl+alt+shift+p"        # pin the window in front so it stays sharp, or unpin it
 "##,
-    ""
+    r##"
+[guest_lock]
+# Lock the PC to the window in front until you unlock with Windows Hello:
+# ctrl+alt+shift+l, or the tray menu. A privacy lock for guests you trust,
+# not a security boundary.
+strict = false              # true: also block app switching, the Windows key and the app's shortcuts
+time_limit = 0              # minutes until the locked window is covered too; 0: no limit
+"##
 );
 
 /// The file written on first run: every setting at its default, explained.
@@ -835,8 +843,8 @@ pub fn set_all(text: &str, s: &Settings) -> Result<String, String> {
     set("hotkeys", "ignore_app", s.hotkeys.ignore_app.as_str().into())?;
     set("hotkeys", "settings", s.hotkeys.settings.as_str().into())?;
     set("hotkeys", "pin", s.hotkeys.pin.as_str().into())?;
-    // Only the Mac has Guest Lock so far.
-    if cfg!(target_os = "macos") {
+    // Linux has no Guest Lock yet.
+    if cfg!(any(target_os = "macos", windows)) {
         set("guest_lock", "strict", s.guest_lock.strict.into())?;
         set("guest_lock", "time_limit", s.guest_lock.time_limit.into())?;
     }
@@ -1053,7 +1061,7 @@ mod tests {
         let changed = Settings { guest_lock: LockSettings { strict: true, time_limit: 120 }, ..Default::default() };
         let out = set_all(DEFAULT_FILE, &changed).unwrap();
         let read = parse(&out).unwrap().0.guest_lock;
-        if cfg!(target_os = "macos") {
+        if cfg!(any(target_os = "macos", windows)) {
             assert_eq!(read, changed.guest_lock);
             assert!(out.contains("# minutes until"), "comments kept");
         } else {
@@ -1063,7 +1071,7 @@ mod tests {
         // An old file gains the table when something is saved.
         let old = "[general]\nstart_enabled = true\n";
         let out = set_all(old, &changed).unwrap();
-        assert_eq!(parse(&out).unwrap().0.guest_lock.strict, cfg!(target_os = "macos"));
+        assert_eq!(parse(&out).unwrap().0.guest_lock.strict, cfg!(any(target_os = "macos", windows)));
     }
 
     #[test]

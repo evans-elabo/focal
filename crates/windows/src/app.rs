@@ -33,7 +33,7 @@ use crate::tray::{self, Item, Tray};
 use crate::windowlist::{self, Kind};
 use crate::remote::{WM_REMOTE, WM_REMOTE_QUIT};
 use crate::strip::{self, Strip};
-use crate::{guest, hotkeys, login, owner, phone, pointer, remote};
+use crate::{guest, hotkeys, keyfilter, lockguard, login, owner, phone, pointer, remote};
 
 const MAIN_CLASS: PCWSTR = w!("FocalMain");
 
@@ -156,6 +156,8 @@ struct Controller {
     phone_wanted: bool,
     /// Guest Lock (ADR-038): what the watchdog is doing.
     guard: LockWatch,
+    /// During a lock: the helper that locks the PC if Focal is ended.
+    fail_closed: Option<lockguard::Guard>,
 }
 
 /// An app's window that came forward during a lock.
@@ -350,9 +352,6 @@ impl Controller {
                 }
             }
             Action::CheckForUpdates => crate::updater::check_now(),
-            // Guest Lock (ADR-038) is not built on Windows yet. The engine
-            // starts no lock here (`allow_guest_lock` is never called), so
-            // these never arrive.
             Action::LockStarted(strength) => self.lock_started(strength),
             Action::VerifyOwner => owner::verify(self.main, WM_OWNER),
             Action::LockEnded(summary) => self.lock_ended(summary),
@@ -775,29 +774,39 @@ impl Controller {
             log::warn!("guest lock: the window in front runs as administrator, so Focal can't keep the blur under it; not locking");
             return false;
         }
-        // The keyboard filter comes later (Strict); every lock is Basic for now.
-        self.engine.set_strict_available(false);
         true
     }
 
-    fn lock_started(&mut self, _strength: focal_core::lock::Strength) {
+    fn lock_started(&mut self, strength: focal_core::lock::Strength) {
         let now = self.now();
         overlay::set_locked(&self.overlays, true);
         guest::cover_taskbars(&self.screens);
         self.guard = LockWatch { started_at: now, returned_at: f64::NEG_INFINITY, task_view_at: f64::NEG_INFINITY, ..LockWatch::default() };
         unsafe { SetTimer(Some(self.main), TIMER_LOCK_WATCH, LOCK_WATCH_MS, None) };
+        // Strict: the shortcuts are dropped too. The watchdog runs either
+        // way: touchpad swipes aren't keys (S12, finding 5).
+        let strict = strength == focal_core::lock::Strength::Strict && keyfilter::start();
+        self.fail_closed = lockguard::Guard::start()
+            .inspect_err(|e| log::warn!("guest lock: the helper that locks the PC if Focal is ended did not start ({e}); ending Focal would end the lock"))
+            .ok();
         let unlock = match hotkeys::lock_hotkey(&self.engine.resolved().hotkeys) {
             Some(hk) => format!("press {hk}, or click anywhere outside the window"),
             None => "click anywhere outside the window".into(),
         };
-        log::info!("guest lock: locked to the window in front; to unlock, {unlock}");
-        self.tray.notify("Locked to this window", &format!("To unlock, {unlock}."));
+        log::info!("guest lock: locked to the window in front ({}); to unlock, {unlock}", if strict { "Strict" } else { "Basic" });
+        let title = if strict { "Locked to this window, shortcuts blocked" } else { "Locked to this window" };
+        self.tray.notify(title, &format!("To unlock, {unlock}."));
         self.watch_lock();
     }
 
     fn lock_ended(&mut self, summary: focal_core::lock::Summary) {
         unsafe {
             let _ = KillTimer(Some(self.main), TIMER_LOCK_WATCH);
+        }
+        keyfilter::stop();
+        // A normal end: the helper stands down.
+        if let Some(guard) = self.fail_closed.take() {
+            guard.end();
         }
         overlay::set_locked(&self.overlays, false);
         guest::take_down_taskbars();
@@ -1693,6 +1702,10 @@ fn start(url: Option<String>) -> Result<DispatcherQueueController> {
         Ok(()) => {
             engine.allow_guest_lock();
             engine.plan_lock_under();
+            // The keyboard filter needs no permission on Windows.
+            engine.set_strict_available(true);
+            // Known before the first lock, so starting one doesn't wait.
+            owner::check_soon();
         }
         Err(e) => log::warn!("guest lock unavailable: {e}"),
     }
@@ -1742,6 +1755,7 @@ fn start(url: Option<String>) -> Result<DispatcherQueueController> {
         phone_error: None,
         phone_wanted: false,
         guard: LockWatch::default(),
+        fail_closed: None,
     };
     APP.with(|a| *a.borrow_mut() = Some(controller));
 

@@ -313,6 +313,13 @@ slint::slint! {
         in property <[GroupView]> groups;
         // "New group with…", then the running apps.
         in property <[string]> group-starters;
+        // GUEST LOCK (ADR-038)
+        in-out property <bool> lock-strict;
+        in property <[string]> lock-time-choices;
+        in-out property <int> lock-time;
+        in property <string> lock-hotkey;
+        // Windows Hello: "yes", "no", or "" while Windows is asked.
+        in property <string> lock-hello;
         // The card whose Reset waits for a second press ("" for none).
         in property <string> confirming;
 
@@ -338,8 +345,10 @@ slint::slint! {
         callback phone-firewall(string);
         callback phone-switch();
         callback open-network-settings();
+        callback lock-shown();
+        callback open-sign-in-options();
 
-        property <[string]> pages: ["Look", "Gradient and texture", "Displays", "Gestures", "Shortcuts", "Apps", "General", "Phone", "About"];
+        property <[string]> pages: ["Look", "Gradient and texture", "Displays", "Gestures", "Shortcuts", "Apps", "General", "Phone", "Guest Lock", "About"];
 
         keys := FocusScope {
             key-pressed(event) => {
@@ -370,6 +379,7 @@ slint::slint! {
                             root.recording = -1;
                             if i == 5 { root.refresh-running(); }
                             if i == 7 { root.phone-shown(); }
+                            if i == 8 { root.lock-shown(); }
                         }
                     }
                     Rectangle {}
@@ -781,6 +791,57 @@ slint::slint! {
                     }
 
                     if root.page == 8: Page {
+                        heading: "Guest Lock";
+                        Card {
+                            title: "GUEST LOCK";
+                            Text {
+                                text: "Lend your PC without lending everything on it. Everything but the window in front is blurred and can't be clicked, until you unlock with Windows Hello. To lock, press " + root.lock-hotkey + ", or choose Lock to This Window in the tray menu.";
+                                font-size: 13px;
+                                wrap: word-wrap;
+                            }
+                            if root.lock-hello == "no": VerticalLayout {
+                                spacing: 8px;
+                                padding-top: 8px;
+                                padding-bottom: 6px;
+                                Text {
+                                    text: "Windows Hello isn't set up, so there would be no way to unlock: Focal won't lock until it is. Add a PIN, fingerprint or face in Sign-in options.";
+                                    font-size: 13px;
+                                    color: Palette.color-scheme == ColorScheme.dark ? #ffa36b : #b34700;
+                                    wrap: word-wrap;
+                                }
+                                HorizontalLayout {
+                                    alignment: start;
+                                    Button { text: "Open Sign-in options"; clicked => { root.open-sign-in-options(); } }
+                                }
+                            }
+                            SwitchRow {
+                                title: "Block keyboard shortcuts (Strict)";
+                                detail: root.lock-strict
+                                    ? "Also blocks Alt+Tab, the Windows key, Task Manager's shortcut, and the app's own new window and close shortcuts. Win+L still locks the PC"
+                                    : "Shortcuts work; an app they bring forward is sent away, and Windows Hello asks for you";
+                                checked <=> root.lock-strict;
+                                edited => { root.edited(); }
+                            }
+                            ChoiceRow {
+                                title: "Time limit";
+                                detail: "When it runs out, the locked window is blurred too, until you unlock";
+                                choices: root.lock-time-choices;
+                                index <=> root.lock-time;
+                                edited => { root.edited(); }
+                            }
+                        }
+                        Card {
+                            title: "GOOD TO KNOW";
+                            Text {
+                                text: "A privacy lock for guests you trust, not a security boundary. Ctrl+Alt+Del still works; if Focal is ended from Task Manager, the PC locks. A touchpad swipe to another desktop or to Task View shows a blurred screen for a moment before the locked window comes back. Win+L, then signing in, also ends the lock.";
+                                font-size: 13px;
+                                opacity: 0.8;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    if root.page == 9: Page {
                         heading: "About";
                         Card {
                             title: "FOCAL";
@@ -1054,6 +1115,7 @@ fn connect(ui: &SettingsWindow, state: &Rc<RefCell<State>>) {
     });
     ui.on_check_updates(check_updates);
     phone::connect(ui);
+    connect_lock(ui);
 }
 
 /// Take `next` as the settings: validate, show, and write it shortly.
@@ -1159,6 +1221,29 @@ fn push(ui: &SettingsWindow, s: &State) {
     ui.set_shortcuts(ModelRc::new(VecModel::from(shortcuts)));
     let ignored: Vec<SharedString> = view.rules.ignored_apps.iter().map(SharedString::from).collect();
     ui.set_ignored(ModelRc::new(VecModel::from(ignored)));
+    let lock = &view.guest_lock;
+    ui.set_lock_strict(lock.strict);
+    let (choices, index) = time_limit_choices(lock.time_limit);
+    let choices: Vec<SharedString> = choices.into_iter().map(SharedString::from).collect();
+    ui.set_lock_time_choices(ModelRc::new(VecModel::from(choices)));
+    ui.set_lock_time(index as i32);
+}
+
+/// The Guest Lock card's time limits, in minutes (0: none), as on the Mac.
+const TIME_LIMITS: [i64; 4] = [0, 30, 60, 120];
+const TIME_LIMIT_NAMES: [&str; 4] = ["Off", "30 minutes", "1 hour", "2 hours"];
+
+/// The time limit choices, and which is `minutes`. A limit set in the
+/// file that isn't one of them is shown as one more choice.
+fn time_limit_choices(minutes: i64) -> (Vec<String>, usize) {
+    let mut names: Vec<String> = TIME_LIMIT_NAMES.iter().map(|n| (*n).to_string()).collect();
+    match TIME_LIMITS.iter().position(|m| *m == minutes) {
+        Some(i) => (names, i),
+        None => {
+            names.push(format!("{minutes} minutes"));
+            (names, TIME_LIMITS.len())
+        }
+    }
 }
 
 /// Read every control into `view` (the look being edited).
@@ -1206,6 +1291,11 @@ fn read(ui: &SettingsWindow, view: &mut Settings) {
     view.general.check_for_updates = ui.get_check_for_updates();
     view.general.menu_bar_click = if ui.get_tray_click() == 1 { ClickAction::Menu } else { ClickAction::Toggle };
     view.general.phone_remote = ui.get_phone_remote();
+    view.guest_lock.strict = ui.get_lock_strict();
+    // Past the list: the file's own limit, kept.
+    if let Some(minutes) = TIME_LIMITS.get(ui.get_lock_time().max(0) as usize) {
+        view.guest_lock.time_limit = *minutes;
+    }
 }
 
 const EDGES: [Edge; 5] = [Edge::None, Edge::Top, Edge::Bottom, Edge::Left, Edge::Right];
@@ -1510,6 +1600,21 @@ fn check_updates() {
     }
 }
 
+/// The Guest Lock page: whether Windows Hello is set up, asked each time
+/// the page shows (in the background: Windows takes a moment).
+fn connect_lock(ui: &SettingsWindow) {
+    ui.set_lock_hotkey(shortcut_text(focal_core::platform::LOCK_HOTKEY).into());
+    let weak = ui.as_weak();
+    ui.on_lock_shown(move || {
+        let weak = weak.clone();
+        let _ = std::thread::Builder::new().name("focal-hello-check".into()).spawn(move || {
+            let yes = crate::owner::hello_set_up();
+            let _ = weak.upgrade_in_event_loop(move |ui| ui.set_lock_hello(if yes { "yes" } else { "no" }.into()));
+        });
+    });
+    ui.on_open_sign_in_options(|| shell_open("ms-settings:signinoptions"));
+}
+
 fn shell_open(link: &str) {
     let shown = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(link), None, None, SW_SHOWNORMAL) };
     if shown.0 as isize <= 32 {
@@ -1527,6 +1632,13 @@ mod tests {
         assert_eq!(tint_choice("Blue"), (1, None));
         assert_eq!(tint_choice("#12AB34"), (PRESETS.len() + 1, Some("#12ab34".into())));
         assert_eq!(tint_hex("black"), "#000000");
+    }
+
+    #[test]
+    fn time_limits_from_the_file_are_shown() {
+        assert_eq!(time_limit_choices(60).1, 2);
+        let (names, index) = time_limit_choices(45);
+        assert_eq!((names.len(), index, names[4].as_str()), (5, 4, "45 minutes"));
     }
 
     #[test]

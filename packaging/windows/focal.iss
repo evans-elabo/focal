@@ -10,7 +10,7 @@
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
-; Where the built programs are: focal.exe and focal-cli.exe.
+; Where the built programs are: focal.exe, focal-cli.exe and focal-guard.exe.
 #ifndef Built
   #define Built "..\..\target\release"
 #endif
@@ -55,6 +55,8 @@ VersionInfoProductName=Focal
 
 [Files]
 Source: "{#Built}\focal.exe"; DestDir: "{app}"; Flags: ignoreversion
+; Locks the PC if Focal is ended during a guest lock (ADR-038).
+Source: "{#Built}\focal-guard.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; The command line: a console program named focal.com, so "focal status"
 ; in a terminal runs it (.com comes before .exe) and prints its answer.
 Source: "{#Built}\focal-cli.exe"; DestDir: "{app}"; DestName: "focal.com"; Flags: ignoreversion
