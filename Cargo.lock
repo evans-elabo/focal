@@ -1272,7 +1272,7 @@ checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
 
 [[package]]
 name = "focal"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "embed-resource",
  "focal-core",
@@ -1284,7 +1284,7 @@ dependencies = [
 
 [[package]]
 name = "focal-core"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "getrandom",
  "hmac",
@@ -1301,7 +1301,7 @@ dependencies = [
 
 [[package]]
 name = "focal-macos"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -1321,7 +1321,7 @@ dependencies = [
 
 [[package]]
 name = "focal-windows"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "focal-core",
  "log",

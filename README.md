@@ -23,7 +23,7 @@ Blur everything but the window in use, on your Mac or Windows PC. ("Focal" is a 
 - **Shake to toggle:** shake the pointer to turn the blur on or off. Hold Shift and shake to peek behind it for two seconds, or for as long as you hold Shift.
 - **App-wide focus (optional):** keep every window of the app you're using sharp, not just its front one. Other apps' windows on top of them stay blurred.
 - **Click the desktop to see it:** a click on bare desktop clears the blur until you pick a window again. (Finder is ignored by default, which already leaves the desktop clear; remove it in More settings to keep Finder's windows focused too.)
-- **Guest Lock:** hand your Mac to someone for a film or a game and lock it to the windows you choose. Everything else stays under Focal's blur and can't be clicked, until you unlock with Touch ID or your password. A privacy lock for guests you trust, not a security boundary.
+- **Guest Lock:** hand your computer to someone for a film or a game and lock it to the windows you choose. Everything else stays under Focal's blur and can't be clicked, until you unlock with Touch ID or your password (Windows Hello on Windows). A privacy lock for guests you trust, not a security boundary.
 - **Hides while you drag a file:** the blur fades out as soon as a drag with files starts (from Finder, Mail, Photos…), so you can see where to drop it, and comes back when you let go.
 - **Stays out of the way:** it never takes focus and needs no permissions (Guest Lock's optional Strict mode asks for Accessibility). Ignored apps (Finder by default) turn the blur off while they're in front.
 - **Scriptable:** a `focal://` URL scheme and a `focal` command that reports the state as JSON, for Raycast, Shortcuts, Keyboard Maestro or the shell.
@@ -115,6 +115,11 @@ How it differs from the Mac version:
 - **Hiding while dragging** works for any drag that shows an image, not only files.
 - Windows' own taskbar, Start, Alt-Tab and always-on-top windows stay above the blur.
 - **Apps behind the blur** (Settings › Displays, on by default) works as on the Mac. A click raises that app's front window behind the blur, not all of its windows.
+- **Guest Lock** locks the PC to the window in front and your pinned windows: press Ctrl+Alt+Shift+L, or choose **Lock to This Window** in the tray menu. The blur sits under the locked window, so it stays whole and sharp; everything else, the taskbar included, can't be clicked. A click elsewhere, an app that comes forward (it's minimised), or a swipe to another desktop asks for Windows Hello, and Cancel goes back. To unlock, press Ctrl+Alt+Shift+L again and confirm with Windows Hello; Win+L and signing back in also ends it. Focal won't lock until Windows Hello (a PIN, fingerprint or face) is set up, or when the window in front runs as administrator. Settings › Guest Lock has:
+  - **Strict**, which also blocks Alt+Tab, the Windows key and its shortcuts, Ctrl+Shift+Esc, Alt+F4 and the app's new-window and close shortcuts. It needs no permission on Windows. Ctrl+Alt+Del still works, as Windows requires.
+  - **Time limit:** when it runs out, the locked window is blurred too, until you unlock.
+
+  If Focal is ended during a lock, its small helper, **Focal Guest Lock guard** in Task Manager, locks the PC; ending the helper does the same. One gap the Mac doesn't have: a four-finger swipe shows another desktop, or Task View, for about a second before Focal brings the lock back. Choosing several windows, a Guest window for browsers and locking from your phone are Mac-only for now.
 
 | Shortcut | Action |
 |---|---|
@@ -122,6 +127,7 @@ How it differs from the Mac version:
 | Ctrl+Alt+Shift+E | Ignore the app in front (or stop ignoring it) |
 | Ctrl+Alt+Shift+, | Open Settings |
 | Ctrl+Alt+Shift+P | Pin the window in front so it stays sharp (or unpin it) |
+| Ctrl+Alt+Shift+L | Guest Lock to the window in front (or unlock, with Windows Hello) |
 
 The installer puts the `focal` command on your PATH, so the [automation](#automation) commands work in a new terminal. For links, run `start focal://blur/40` in a terminal, or type `focal://blur/40` in Win+R. To uninstall, use Settings › Apps › Installed apps. That removes Focal, the command and the links, and keeps your settings.
 
