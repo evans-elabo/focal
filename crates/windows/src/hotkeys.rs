@@ -7,8 +7,22 @@ use focal_core::settings::ResolvedHotkeys;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
-/// Hotkey IDs: toggle, ignore app, settings, pin.
-const IDS: [i32; 4] = [1, 2, 3, 4];
+/// Hotkey IDs: toggle, ignore app, settings, pin, and the lock.
+const IDS: [i32; 5] = [1, 2, 3, 4, LOCK_ID];
+
+/// The Guest Lock hotkey (ADR-038): locks, or asks to unlock when locked.
+/// Fixed (`focal_core::platform::LOCK_HOTKEY`), not in the settings file.
+pub const LOCK_ID: i32 = 5;
+
+/// The lock hotkey, unless one of the person's own hotkeys is the same.
+pub fn lock_hotkey(taken: &ResolvedHotkeys) -> Option<Hotkey> {
+    let lock = focal_core::hotkey::parse_hotkey(focal_core::platform::LOCK_HOTKEY).ok().flatten()?;
+    let free = ![taken.toggle, taken.ignore_app, taken.settings, taken.pin].contains(&Some(lock));
+    if !free {
+        log::warn!("hotkey: {lock} is in use by another Focal action, so it won't lock");
+    }
+    free.then_some(lock)
+}
 
 /// What each hotkey does.
 pub fn command(id: i32) -> Option<Command> {
@@ -76,7 +90,7 @@ pub fn register(hwnd: HWND, keys: &ResolvedHotkeys) {
             let _ = UnregisterHotKey(Some(hwnd), id);
         }
     }
-    for (id, key) in IDS.into_iter().zip([keys.toggle, keys.ignore_app, keys.settings, keys.pin]) {
+    for (id, key) in IDS.into_iter().zip([keys.toggle, keys.ignore_app, keys.settings, keys.pin, lock_hotkey(keys)]) {
         let Some(h) = key else { continue };
         let Some(code) = vk(h.key) else {
             log::warn!("hotkey {h}: that key can't be a hotkey on Windows");

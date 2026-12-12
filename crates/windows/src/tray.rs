@@ -10,8 +10,8 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::HiDpi::{GetDpiForSystem, GetSystemMetricsForDpi};
 use windows::Win32::UI::Shell::{
-    NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NOTIFYICON_VERSION_4, NOTIFYICONDATAW,
-    Shell_NotifyIconW,
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_NONE, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NOTIFYICON_VERSION_4,
+    NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, w};
@@ -29,6 +29,7 @@ pub const ID_UPDATES: u32 = 14;
 pub const ID_QUIT: u32 = 15;
 pub const ID_PIN: u32 = 16;
 pub const ID_UNPIN_ALL: u32 = 17;
+pub const ID_LOCK: u32 = 18;
 
 /// The macOS menu-bar glyphs (36 px, black on transparent).
 const GLYPHS: [&[u8]; 3] = [
@@ -203,6 +204,23 @@ impl Tray {
             }
         }
         self.shown = Some((glyph, tip.to_string()));
+    }
+
+    /// A short notification from the icon (Guest Lock's "Locked" and
+    /// "Unlocked"). Windows decides how long it shows, and may leave it in
+    /// the notification centre.
+    pub fn notify(&self, title: &str, text: &str) {
+        if !self.added {
+            return;
+        }
+        let mut nid = self.data();
+        nid.uFlags = NIF_INFO;
+        nid.dwInfoFlags = NIIF_NONE;
+        copy_into(&mut nid.szInfoTitle, title);
+        copy_into(&mut nid.szInfo, text);
+        unsafe {
+            let _ = Shell_NotifyIconW(NIM_MODIFY, &nid);
+        }
     }
 
     /// Explorer restarted (the taskbar is new), or the theme changed: add

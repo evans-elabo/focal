@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use crate::command::{Command, Source, Suspension};
 use crate::geometry::{App, Snapshot, WindowId};
 use crate::lock::{GuestLock, Strength, Summary};
-use crate::plan::{Bypass, Environment, Plan, plan_locked, plan_with_pins};
+use crate::plan::{Bypass, Environment, Plan, plan_locked, plan_locked_under, plan_with_pins};
 use crate::settings::{Resolved, ResolvedHotkeys, Settings};
 
 /// Side effects the adapter must carry out.
@@ -64,6 +64,10 @@ pub struct Engine {
     /// The adapter can put up a barrier and verify the owner. Without
     /// both, a lock would refuse every command and stop nothing.
     can_lock: bool,
+    /// The adapter keeps the lock's blur under the locked windows
+    /// (`plan_locked_under`, Windows) instead of in front of every window
+    /// with holes cut for them (`plan_locked`, macOS).
+    lock_under: bool,
     /// The adapter can filter the keyboard now (on macOS: Accessibility is
     /// granted), so a lock may be Strict.
     strict_available: bool,
@@ -91,6 +95,7 @@ impl Engine {
             pins: Vec::new(),
             lock: GuestLock::default(),
             can_lock: false,
+            lock_under: false,
             strict_available: false,
             now: 0.0,
             lock_obstacles: Vec::new(),
@@ -102,6 +107,12 @@ impl Engine {
     /// `Command::Lock` may start a guest lock.
     pub fn allow_guest_lock(&mut self) {
         self.can_lock = true;
+    }
+
+    /// During a lock, plan the blur under the locked windows (see
+    /// `plan_locked_under`).
+    pub fn plan_lock_under(&mut self) {
+        self.lock_under = true;
     }
 
     /// Whether the keyboard filter can run now. The permission can come
@@ -233,7 +244,11 @@ impl Engine {
                 s
             });
             let snapshot = staying.as_ref().unwrap_or(&self.snapshot);
-            let mut p = plan_locked(settings, resolved, snapshot, &locked, &self.lock_obstacles, !paused);
+            let mut p = if self.lock_under {
+                plan_locked_under(settings, resolved, snapshot, &locked, !paused)
+            } else {
+                plan_locked(settings, resolved, snapshot, &locked, &self.lock_obstacles, !paused)
+            };
             p.effect = crate::lock::effect(p.effect);
             p
         } else {
@@ -521,6 +536,52 @@ mod tests {
         e.handle(Command::PinFocused(false), Source::Url);
         e.handle(Command::PinFocused(false), Source::Url);
         assert_eq!(e.status().pins, 0);
+    }
+
+    #[test]
+    fn a_lock_under_the_locked_windows_keeps_windows_in_front_whole() {
+        let mut e = engine();
+        e.allow_guest_lock();
+        e.plan_lock_under();
+        // The editor (7) in front, a second app's window (8) behind it.
+        let mut snap = e.snapshot().clone();
+        snap.windows.push(Window { id: 8, pid: 43, frame: Rect::new(400.0, 300.0, 300.0, 200.0) });
+        e.observe(snap.clone());
+        e.handle(Command::Lock, Source::Hotkey);
+        let p = e.plan();
+        assert_eq!(p.overlays[0].below, Some(7), "directly under the locked window");
+        assert!(p.overlays[0].visible);
+        assert!(p.overlays[0].mask.is_empty(), "no hole: the locked window is above the blur");
+
+        // Another app's window comes in front of it: the blur stays under
+        // the locked window, so that window is whole and sharp (until the
+        // watchdog sends it away), never cut by a hole.
+        snap.windows.insert(0, Window { id: 9, pid: 50, frame: Rect::new(100.0, 100.0, 400.0, 300.0) });
+        e.observe(snap.clone());
+        let p = e.plan();
+        assert_eq!(p.overlays[0].below, Some(7));
+        assert!(p.overlays[0].mask.is_empty());
+
+        // A pinned window behind the one in front is locked too: a hole for
+        // it, the blur still under the front one.
+        e.handle(Command::Unlock, Source::Hotkey);
+        e.handle(Command::OwnerAnswered(crate::lock::Proof::Verified), Source::System);
+        assert!(!e.status().locked);
+        snap.windows.remove(0);
+        e.observe(snap.clone());
+        e.handle(Command::Pin(8, 43), Source::Menu);
+        e.handle(Command::Lock, Source::Hotkey);
+        let p = e.plan();
+        assert_eq!(p.overlays[0].below, Some(7));
+        assert_eq!(p.overlays[0].mask, vec![crate::plan::MaskStep { frame: Rect::new(400.0, 300.0, 300.0, 200.0), clear: true }]);
+
+        // None of the locked windows on screen (minimised, another
+        // desktop): nothing to sit under, so the adapter covers everything.
+        snap.windows.clear();
+        e.observe(snap);
+        let p = e.plan();
+        assert_eq!(p.overlays[0].below, None);
+        assert!(p.overlays[0].visible);
     }
 
     #[test]

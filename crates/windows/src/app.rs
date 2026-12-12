@@ -33,7 +33,7 @@ use crate::tray::{self, Item, Tray};
 use crate::windowlist::{self, Kind};
 use crate::remote::{WM_REMOTE, WM_REMOTE_QUIT};
 use crate::strip::{self, Strip};
-use crate::{hotkeys, login, phone, pointer, remote};
+use crate::{guest, hotkeys, login, owner, phone, pointer, remote};
 
 const MAIN_CLASS: PCWSTR = w!("FocalMain");
 
@@ -55,6 +55,29 @@ const TIMER_SAMPLE: usize = 9;
 const TIMER_STRIP_GRACE: usize = 11;
 /// Look again when a clicked chip's lit time is over.
 const TIMER_STRIP_LIT: usize = 12;
+/// During a guest lock: look at the windows ten times a second, so another
+/// app coming forward, a swipe to another desktop or Task View is met
+/// within a tenth of a second.
+const TIMER_LOCK_WATCH: usize = 13;
+const LOCK_WATCH_MS: u32 = 100;
+/// Windows Hello's answer (`owner::verify`), the `Proof` in `wParam`.
+const WM_OWNER: u32 = WM_APP + 41;
+/// An app that came forward during a lock is sent away (minimised) at most
+/// this often (seconds), and given up on after this many tries: an elevated
+/// one can't be minimised (S12), and stays, whole and sharp, until the
+/// locked window comes forward again.
+const HIDE_EVERY: f64 = 0.3;
+const HIDE_TRIES: u32 = 5;
+/// For this long after a lock starts, an app that comes forward just goes,
+/// with nothing asked: that is the lock starting, not someone leaving it.
+const START_GRACE: f64 = 1.0;
+/// For this long after the owner wasn't verified, apps that come forward
+/// are sent away without asking again: the one that was in front before
+/// the prompt comes back by itself as it closes.
+const RETURN_GRACE: f64 = 1.5;
+/// Task View is sent Esc at most this often (seconds), while it is in front.
+const TASK_VIEW_EVERY: f64 = 0.3;
+
 /// How long the strip waits, with nothing to list, before it goes (ms):
 /// switching apps passes through a moment with nothing to list.
 const STRIP_GRACE_MS: u32 = 300;
@@ -131,6 +154,41 @@ struct Controller {
     phone_server: Option<focal_core::phone::http::Server>,
     phone_error: Option<String>,
     phone_wanted: bool,
+    /// Guest Lock (ADR-038): what the watchdog is doing.
+    guard: LockWatch,
+}
+
+/// An app's window that came forward during a lock.
+struct Intruder {
+    window: HWND,
+    pid: i32,
+    since: f64,
+    tries: u32,
+    tried_at: f64,
+    /// The owner was asked for (once per time it comes forward).
+    asked: bool,
+}
+
+/// The watchdog's state during a guest lock (`Controller::watch_lock`).
+#[derive(Default)]
+struct LockWatch {
+    intruder: Option<Intruder>,
+    /// Windows the lock minimised, shown again when it ends.
+    sent_away: Vec<HWND>,
+    /// The window the guest (or the owner) reached for: it comes forward
+    /// if the owner unlocks.
+    reached_for: Option<HWND>,
+    started_at: f64,
+    returned_at: f64,
+    /// None of the locked windows is on this desktop: the guest swiped or
+    /// switched to another.
+    away: bool,
+    /// Windows' own lock screen is up: stand back until sign-in (S12: the
+    /// lock screen's windows are not intruders).
+    session_locked: bool,
+    task_view_at: f64,
+    /// A settings file change, held until the lock ends.
+    held_settings: Option<String>,
 }
 
 /// The time in Unix seconds.
@@ -185,6 +243,10 @@ impl Controller {
     }
 
     fn handle(&mut self, command: Command, source: Source) {
+        self.engine.tick(self.now());
+        if matches!(command, Command::Lock | Command::LockWindows(_)) && !self.engine.lock().locked() && !self.may_lock() {
+            return;
+        }
         for action in self.engine.handle(command, source) {
             self.run_action(action);
         }
@@ -291,7 +353,9 @@ impl Controller {
             // Guest Lock (ADR-038) is not built on Windows yet. The engine
             // starts no lock here (`allow_guest_lock` is never called), so
             // these never arrive.
-            Action::LockStarted(_) | Action::VerifyOwner | Action::LockEnded(_) => {}
+            Action::LockStarted(strength) => self.lock_started(strength),
+            Action::VerifyOwner => owner::verify(self.main, WM_OWNER),
+            Action::LockEnded(summary) => self.lock_ended(summary),
             Action::Quit => {
                 self.tray.remove();
                 for d in &self.overlays {
@@ -342,6 +406,9 @@ impl Controller {
         let snapshot = Snapshot { displays: displays::as_displays(&self.screens), windows, frontmost, desktop_focus: None, app_ids };
         self.engine.observe(snapshot);
         self.render();
+        if self.engine.lock().locked() {
+            self.watch_lock();
+        }
     }
 
     fn render(&mut self) {
@@ -388,6 +455,15 @@ impl Controller {
     /// is no blur, or nothing is behind it.
     fn update_strip(&mut self, plan: &focal_core::Plan) {
         if self.strip.is_none() {
+            return;
+        }
+        // Switching apps is what a lock stops (ADR-038).
+        if self.engine.lock().locked() {
+            if self.strip_shown.is_some() || self.strip_below.is_some() {
+                self.strip_below = None;
+                self.strip_shown = None;
+                self.hide_strip();
+            }
             return;
         }
         let wanted = self.engine.settings().general.app_strip;
@@ -569,6 +645,15 @@ impl Controller {
             action(tray::ID_PIN, m.pin, m.pin_enabled),
             action(tray::ID_UNPIN_ALL, m.unpin_all, m.unpin_all_enabled),
             Item::Separator,
+            action(
+                tray::ID_LOCK,
+                match hotkeys::lock_hotkey(&self.engine.resolved().hotkeys) {
+                    Some(hk) => format!("Lock to This Window\t{hk}"),
+                    None => "Lock to This Window".into(),
+                },
+                true,
+            ),
+            Item::Separator,
             Item::Action {
                 id: tray::ID_LOGIN,
                 label: "Launch at Login".into(),
@@ -596,6 +681,7 @@ impl Controller {
             tray::ID_IGNORE => self.handle(Command::ToggleIgnoreFrontmost, Source::Menu),
             tray::ID_PIN => self.handle(Command::TogglePinFocused, Source::Menu),
             tray::ID_UNPIN_ALL => self.handle(Command::UnpinAll, Source::Menu),
+            tray::ID_LOCK => self.handle(Command::Lock, Source::Menu),
             tray::ID_LOGIN => {
                 let next = !self.engine.settings().general.launch_at_login;
                 if let Err(e) = self.file.write_bool("general", "launch_at_login", next) {
@@ -618,6 +704,12 @@ impl Controller {
 
     /// A click on the tray icon: toggle, or `true` to show the menu.
     fn tray_clicked(&mut self, secondary: bool) -> bool {
+        // During a lock the tray only asks to unlock: the menu offers what
+        // the lock refuses.
+        if self.engine.lock().locked() {
+            self.handle(Command::Unlock, Source::Menu);
+            return false;
+        }
         let wants_menu = secondary || self.engine.settings().general.menu_bar_click == focal_core::settings::ClickAction::Menu;
         if !wants_menu {
             self.handle(Command::Toggle, Source::Menu);
@@ -669,16 +761,259 @@ impl Controller {
         }
     }
 
+    /// Whether a lock may start now. One nobody could end must not: without
+    /// Windows Hello the only way out would be Win+L. And the blur can't go
+    /// under a window running as administrator (UIPI), so such a window
+    /// can't be locked to.
+    fn may_lock(&mut self) -> bool {
+        if !owner::can_verify() {
+            log::warn!("guest lock: Windows Hello isn't set up (Settings › Accounts › Sign-in options), so there would be no way to unlock; not locking");
+            return false;
+        }
+        let front = unsafe { GetForegroundWindow() };
+        if !front.is_invalid() && windowlist::elevated(front) {
+            log::warn!("guest lock: the window in front runs as administrator, so Focal can't keep the blur under it; not locking");
+            return false;
+        }
+        // The keyboard filter comes later (Strict); every lock is Basic for now.
+        self.engine.set_strict_available(false);
+        true
+    }
+
+    fn lock_started(&mut self, _strength: focal_core::lock::Strength) {
+        let now = self.now();
+        overlay::set_locked(&self.overlays, true);
+        guest::cover_taskbars(&self.screens);
+        self.guard = LockWatch { started_at: now, returned_at: f64::NEG_INFINITY, task_view_at: f64::NEG_INFINITY, ..LockWatch::default() };
+        unsafe { SetTimer(Some(self.main), TIMER_LOCK_WATCH, LOCK_WATCH_MS, None) };
+        let unlock = match hotkeys::lock_hotkey(&self.engine.resolved().hotkeys) {
+            Some(hk) => format!("press {hk}, or click anywhere outside the window"),
+            None => "click anywhere outside the window".into(),
+        };
+        log::info!("guest lock: locked to the window in front; to unlock, {unlock}");
+        self.tray.notify("Locked to this window", &format!("To unlock, {unlock}."));
+        self.watch_lock();
+    }
+
+    fn lock_ended(&mut self, summary: focal_core::lock::Summary) {
+        unsafe {
+            let _ = KillTimer(Some(self.main), TIMER_LOCK_WATCH);
+        }
+        overlay::set_locked(&self.overlays, false);
+        guest::take_down_taskbars();
+        owner::done();
+        let watch = std::mem::take(&mut self.guard);
+        for w in &watch.sent_away {
+            guest::restore(*w);
+        }
+        // The owner unlocked on the way to another window: go there.
+        if let Some(w) = watch.reached_for {
+            guest::bring_back(w);
+        }
+        // The only thing a lock leaves behind, and only in the log.
+        if summary.failed_attempts > 0 {
+            log::info!("guest lock: {} failed attempts to unlock", summary.failed_attempts);
+        }
+        self.tray.notify("Unlocked", "Focal is back to normal.");
+        if let Some(text) = watch.held_settings {
+            self.apply_settings_text(&text);
+        }
+    }
+
+    /// The window to come back to: the front one of the locked windows.
+    fn locked_window(&self) -> Option<HWND> {
+        let locked = self.engine.lock().windows();
+        let on_screen = self.engine.snapshot().windows.iter().find(|w| locked.iter().any(|(id, _)| *id == w.id)).map(|w| w.id);
+        on_screen.or_else(|| locked.first().map(|(id, _)| *id)).map(|id| HWND(id as *mut _))
+    }
+
+    /// The watchdog (ADR-038), after each look at the windows during a
+    /// lock. The blur stops the mouse; what gets past it comes from the
+    /// keyboard and the touchpad:
+    /// - another app's window in front: it is sent away (minimised) and
+    ///   the owner is asked for; if the owner isn't verified, the guest is
+    ///   back in the locked window;
+    /// - another desktop (a swipe, Ctrl+Win+arrows): it is blurred there
+    ///   too, and the owner is asked for; if not verified, the locked
+    ///   window, and with it its desktop, comes back;
+    /// - Task View (a swipe up): closed with Esc at once (S12: "just a flash");
+    /// - the bare desktop (Win+D), or a minimised locked window: the locked
+    ///   window comes back.
+    fn watch_lock(&mut self) {
+        if !self.engine.lock().locked() || self.guard.session_locked {
+            return;
+        }
+        let now = self.now();
+        if self.engine.tick(now) {
+            log::info!("guest lock: the time limit ran out; everything is blurred until the owner unlocks");
+            self.render();
+        }
+        guest::keep_above_taskbar();
+        let front = unsafe { GetForegroundWindow() };
+        let ours = self.ours();
+        let away = self.engine.lock().away(self.engine.snapshot());
+        if !front.is_invalid() && !ours.contains(&front) && windowlist::pid_of(front) != self.own_pid && !guest::system_window(front) {
+            if guest::is_task_view(front) {
+                if now - self.guard.task_view_at >= TASK_VIEW_EVERY {
+                    self.guard.task_view_at = now;
+                    log::debug!("guest lock: Task View opened; closing it");
+                    guest::close_task_view();
+                }
+            } else {
+                match windowlist::kind(front) {
+                    // Win+D, or a click that reached the desktop.
+                    Kind::Desktop if !away => {
+                        if let Some(w) = self.locked_window() {
+                            guest::bring_back(w);
+                        }
+                    }
+                    Kind::Normal => self.watch_front(front, now),
+                    _ => {}
+                }
+            }
+        }
+        self.watch_desktop(away);
+    }
+
+    /// Another app's window in front during a lock.
+    fn watch_front(&mut self, front: HWND, now: f64) {
+        let pid = windowlist::pid_of(front);
+        if self.engine.lock().intruder(Some(pid)).is_none() {
+            // Names are logged at debug level only (ADR-038).
+            if let Some(i) = self.guard.intruder.take() {
+                log::debug!("guest lock: pid {} left the front {:.2}s after it came forward", i.pid, now - i.since);
+            }
+            return;
+        }
+        if self.guard.intruder.as_ref().map(|i| i.window) != Some(front) {
+            log::debug!("guest lock: {} came forward", windowlist::exe_name(pid).unwrap_or_else(|| format!("pid {pid}")));
+            self.guard.intruder = Some(Intruder { window: front, pid, since: now, tries: 0, tried_at: f64::NEG_INFINITY, asked: false });
+        }
+        let returning = now < self.guard.returned_at + RETURN_GRACE || now < self.guard.started_at + START_GRACE;
+        if returning || !self.guard.away {
+            self.send_back(now);
+        }
+        let Some(i) = self.guard.intruder.as_mut() else { return };
+        if returning {
+            i.asked = true;
+            return;
+        }
+        if !i.asked {
+            i.asked = true;
+            self.guard.reached_for = Some(front);
+            log::info!("guest lock: another app came forward; asking for the owner");
+            // Nothing if the prompt is up already: its answer decides.
+            self.handle(Command::Unlock, Source::System);
+        }
+    }
+
+    /// Minimise the window that came forward and bring the locked one back.
+    /// Tried every `HIDE_EVERY`, at most `HIDE_TRIES` times.
+    fn send_back(&mut self, now: f64) {
+        let Some(i) = self.guard.intruder.as_mut() else { return };
+        if now - i.tried_at < HIDE_EVERY || i.tries >= HIDE_TRIES {
+            return;
+        }
+        i.tried_at = now;
+        i.tries += 1;
+        let (window, tries) = (i.window, i.tries);
+        let gone = guest::send_away(window);
+        if gone && !self.guard.sent_away.contains(&window) {
+            self.guard.sent_away.push(window);
+        }
+        let back = self.locked_window().is_some_and(guest::bring_back);
+        if tries == HIDE_TRIES && !gone {
+            // It runs as administrator: it stays, whole and sharp, until
+            // the locked window comes forward again. Its clicks are its own.
+            log::debug!("guest lock: a window that came forward can't be minimised (administrator); leaving it");
+        }
+        log::debug!("guest lock: try {tries}: minimised {gone}, locked window back {back}");
+    }
+
+    /// During a lock: when the guest goes to a desktop with none of the
+    /// locked windows on it, ask for the owner once per time away. A
+    /// locked window that is only minimised comes straight back.
+    fn watch_desktop(&mut self, away: bool) {
+        if away && !self.guard.away {
+            let minimised = self.locked_window().is_some_and(|w| unsafe { IsIconic(w) }.as_bool() && !windowlist::cloaked(w));
+            if minimised {
+                if let Some(w) = self.locked_window() {
+                    guest::bring_back(w);
+                }
+                return;
+            }
+            log::info!("guest lock: went to another desktop; asking for the owner");
+            self.guard.away = true;
+            self.handle(Command::Unlock, Source::System);
+            return;
+        }
+        self.guard.away = away;
+    }
+
+    /// Windows Hello answered.
+    fn owner_answered(&mut self, proof: focal_core::lock::Proof) {
+        owner::done();
+        if proof != focal_core::lock::Proof::Verified {
+            // Noted first: the window that was in front before the prompt
+            // comes back this instant, and must not raise another prompt.
+            self.guard.returned_at = self.now();
+        }
+        self.handle(Command::OwnerAnswered(proof), Source::System);
+        self.return_to_lock();
+    }
+
+    /// The owner wasn't verified (Cancel, a failed try, or no prompt):
+    /// back to the locked window. The window that came forward is sent
+    /// away; on another desktop, bringing the locked window forward goes
+    /// back to its desktop.
+    fn return_to_lock(&mut self) {
+        if !self.engine.lock().locked() {
+            return;
+        }
+        let now = self.now();
+        self.guard.returned_at = now;
+        self.guard.reached_for = None;
+        log::info!("guest lock: the owner wasn't verified; back to the locked window");
+        if let Some(i) = self.guard.intruder.as_mut() {
+            i.tries = 0;
+            i.tried_at = f64::NEG_INFINITY;
+            self.send_back(now);
+        } else if let Some(w) = self.locked_window() {
+            guest::bring_back(w);
+        }
+    }
+
+    /// Windows' own lock screen came up (Win+L, or the helper), or the
+    /// owner got past it.
+    fn session_changed(&mut self, locked: bool) {
+        self.guard.session_locked = locked;
+        if locked {
+            self.handle(Command::SystemLocked, Source::System);
+        } else {
+            self.handle(Command::OwnerSignedIn, Source::System);
+        }
+    }
+
     fn tick(&mut self) {
         if let Some(text) = self.settings_rx.try_iter().last()
             && !self.written.is_echo(&text)
-            && let Some((s, r)) = controller::reload(&self.engine, &text)
         {
-            self.handle(Command::ApplySettings(Box::new((s, r))), Source::SettingsFile);
+            if self.engine.lock().defers_settings() {
+                // Applied when the lock ends (ADR-038).
+                self.guard.held_settings = Some(text);
+            } else {
+                self.apply_settings_text(&text);
+            }
         }
         self.check_environment();
         // The safety poll: windows can move without an event we listen to.
         self.observe();
+    }
+
+    fn apply_settings_text(&mut self, text: &str) {
+        if let Some((s, r)) = controller::reload(&self.engine, text) {
+            self.handle(Command::ApplySettings(Box::new((s, r))), Source::SettingsFile);
+        }
     }
 
     /// Displays changed: hide now, rebuild once things settle (ADR-021).
@@ -701,6 +1036,10 @@ impl Controller {
         self.screens = displays::screens();
         self.overlays = build_overlays(&self.compositor, self.instance, &self.screens);
         log::info!("overlays rebuilt for {} display(s)", self.screens.len());
+        if self.engine.lock().locked() {
+            overlay::set_locked(&self.overlays, true);
+            guest::cover_taskbars(&self.screens);
+        }
         self.handle(Command::Resume(Suspension::DisplayRebuild), Source::System);
         self.observe();
     }
@@ -802,6 +1141,10 @@ impl Controller {
     /// Answer a phone's API call (`focal_core::phone::api`).
     fn phone_call(&mut self, path: &str, body: &[u8], peer: std::net::IpAddr) -> (u16, String) {
         use focal_core::phone::{self as core_phone, Step};
+        // A phone can't prove it is in the owner's hand (ADR-038).
+        if self.engine.lock().pauses_phone() {
+            return (503, r#"{"ok":false,"error":"locked","message":"Focal is locked to a window. Unlock it on the PC first."}"#.into());
+        }
         if self.phone_server.is_none() {
             return (503, r#"{"ok":false,"error":"off","message":"Control from your phone is off in Focal's settings."}"#.into());
         }
@@ -1052,6 +1395,7 @@ impl Controller {
     fn timer(&mut self, id: usize) {
         match id {
             TIMER_TICK => self.tick(),
+            TIMER_LOCK_WATCH => self.observe(),
             TIMER_FRAME => self.draw(false),
             TIMER_GRACE => {
                 self.grace_pending = false;
@@ -1181,8 +1525,45 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam
             LRESULT(0)
         }
         WM_HOTKEY => {
-            if let Some(command) = hotkeys::command(wparam.0 as i32) {
+            if wparam.0 as i32 == hotkeys::LOCK_ID {
+                // One key for both: the owner's way in and out.
+                with(|c| {
+                    let command = if c.engine.lock().locked() { Command::Unlock } else { Command::Lock };
+                    c.handle(command, Source::Hotkey);
+                });
+            } else if let Some(command) = hotkeys::command(wparam.0 as i32) {
                 with(|c| c.handle(command, Source::Hotkey));
+            }
+            LRESULT(0)
+        }
+        guest::WM_LOCK_CLICK => {
+            with(|c| {
+                if c.engine.lock().locked() {
+                    log::debug!("guest lock: a click outside the locked window; asking for the owner");
+                    c.handle(Command::Unlock, Source::Menu);
+                }
+            });
+            LRESULT(0)
+        }
+        WM_OWNER => {
+            let proof = owner::decode(wparam.0);
+            // Never lost: a guest must not be left outside the locked window.
+            if with(|c| c.owner_answered(proof)).is_none() {
+                unsafe {
+                    let _ = PostMessageW(Some(hwnd), msg, wparam, lparam);
+                }
+            }
+            LRESULT(0)
+        }
+        WM_WTSSESSION_CHANGE => {
+            match wparam.0 as u32 {
+                WTS_SESSION_LOCK => {
+                    with(|c| c.session_changed(true));
+                }
+                WTS_SESSION_UNLOCK => {
+                    with(|c| c.session_changed(false));
+                }
+                _ => {}
             }
             LRESULT(0)
         }
@@ -1217,11 +1598,16 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam
     }
 }
 
-/// Overlays never take clicks or focus.
+/// Overlays never take focus, and take clicks only during a guest lock,
+/// where each asks for the owner.
 unsafe extern "system" fn overlay_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match msg {
-        WM_NCHITTEST => LRESULT(HTTRANSPARENT as isize),
+        WM_NCHITTEST => LRESULT(if overlay::locked() { HTCLIENT as isize } else { HTTRANSPARENT as isize }),
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+        WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN if overlay::locked() => {
+            guest::clicked();
+            LRESULT(0)
+        }
         _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
     }
 }
@@ -1296,6 +1682,15 @@ fn start(url: Option<String>) -> Result<DispatcherQueueController> {
     let prefs = Preferences::new();
     let mut engine = Engine::new(settings, resolved);
     engine.set_environment(prefs.environment());
+    // Guest Lock (ADR-038, spike S12): the blur under the locked window,
+    // Windows Hello to unlock, sign-in after Win+L as the fallback.
+    match owner::init(instance).and_then(|()| guest::init(instance, main)) {
+        Ok(()) => {
+            engine.allow_guest_lock();
+            engine.plan_lock_under();
+        }
+        Err(e) => log::warn!("guest lock unavailable: {e}"),
+    }
     let accent = prefs.accent();
     let startup = engine.startup_actions();
     let memory = Memory::new(engine.settings());
@@ -1341,6 +1736,7 @@ fn start(url: Option<String>) -> Result<DispatcherQueueController> {
         phone_server: None,
         phone_error: None,
         phone_wanted: false,
+        guard: LockWatch::default(),
     };
     APP.with(|a| *a.borrow_mut() = Some(controller));
 

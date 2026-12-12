@@ -47,6 +47,33 @@ const BLUR_FLOOR: f64 = 35.0;
 /// Direct2D standard deviation of our own blur at blur 100.
 const MAX_EXTRA_STDDEV: f64 = 40.0;
 
+thread_local! {
+    /// A guest lock is on (ADR-038): the overlays take clicks.
+    static LOCKED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether a guest lock is on, for the overlays' window procedure.
+pub fn locked() -> bool {
+    LOCKED.get()
+}
+
+/// Guest Lock (ADR-038): during a lock the overlays take every click (and
+/// each asks for the owner) instead of letting it through. A layered
+/// window with `WS_EX_TRANSPARENT` passes clicks on whatever its hit test
+/// says, so the style goes for the lock and comes back after it. Called
+/// again after the overlays are rebuilt.
+pub fn set_locked(overlays: &[DisplayOverlays], on: bool) {
+    LOCKED.set(on);
+    for hwnd in overlays.iter().flat_map(DisplayOverlays::hwnds) {
+        unsafe {
+            let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+            let ex = if on { ex & !WS_EX_TRANSPARENT.0 } else { ex | WS_EX_TRANSPARENT.0 };
+            SetWindowLongW(hwnd, GWL_EXSTYLE, ex as i32);
+            let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        }
+    }
+}
+
 /// The core's blur radius as the slider level, 0–100.
 fn slider_level(radius: f64) -> f64 {
     let t = ((radius - MIN_RADIUS) / (MAX_RADIUS - MIN_RADIUS)).clamp(0.0, 1.0);
@@ -604,6 +631,9 @@ impl Overlay {
     /// (the app strip) may sit between the two.
     pub fn place(&self, below: Option<u64>, between: &[HWND]) -> Placed {
         let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        if below.is_none() && locked() {
+            return self.place_on_top(between);
+        }
         let after = match below {
             Some(id) => {
                 let target = HWND(id as *mut _);
@@ -648,6 +678,29 @@ impl Overlay {
         }
     }
 
+    /// During a lock with none of the locked windows on screen (minimised,
+    /// on another desktop, the time limit ran out): in front of every
+    /// ordinary window, so everything is covered. Windows that don't show
+    /// (hidden, or on another desktop) are passed over when checking the
+    /// order: S12 compared with the raw window above, found a cloaked one
+    /// each time, and moved the blur 523 times in a minute.
+    fn place_on_top(&self, between: &[HWND]) -> Placed {
+        unsafe {
+            if !self.is_visible() {
+                let _ = ShowWindow(self.hwnd, SW_SHOWNA);
+            } else if shown_above(self.hwnd, between).is_none_or(|w| GetWindowLongW(w, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0) {
+                return Placed::Already;
+            }
+            match SetWindowPos(self.hwnd, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) {
+                Ok(()) => Placed::Moved,
+                Err(e) => {
+                    log::warn!("overlay placement failed: {e}");
+                    Placed::Moved
+                }
+            }
+        }
+    }
+
     fn refused(&self, target: HWND) -> Placed {
         self.hide();
         if !self.denied.replace(true) {
@@ -670,6 +723,19 @@ impl Overlay {
             let _ = DestroyWindow(self.hwnd);
         }
     }
+}
+
+/// The nearest window above `hwnd` that shows on this desktop, passing
+/// over those in `between`.
+fn shown_above(hwnd: HWND, between: &[HWND]) -> Option<HWND> {
+    let mut w = hwnd;
+    for _ in 0..1024 {
+        w = unsafe { GetWindow(w, GW_HWNDPREV) }.ok().filter(|p| !p.is_invalid())?;
+        if !between.contains(&w) && unsafe { IsWindowVisible(w) }.as_bool() && !windowlist::cloaked(w) {
+            return Some(w);
+        }
+    }
+    None
 }
 
 /// The window directly above `hwnd`, passing over those in `between`.
