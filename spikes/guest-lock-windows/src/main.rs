@@ -22,7 +22,9 @@
 //!   GL_WIN=drop          the Windows key: drop (swallow it) or mask (let it through, cancel Start
 //!                        with a dummy key, drop its combinations)
 //!   GL_HOOK=0            lock: no keyboard filter (Basic)
-//!   GL_SHAPE=tiles       lock: four blurred tiles per display instead of one window with a region
+//!   GL_SHAPE=below       lock: the blur directly under the locked window, as Focal's blur sits under
+//!                        the window in front (default); `region` puts it above everything with the
+//!                        hole cut out by a window region; `tiles` uses four blurred tiles per display
 //!   GL_FULLSCREEN=1      lock: mark the barrier full-screen for the taskbar
 //!   GL_FOLLOW=0          lock: don't rebuild the barrier on another virtual desktop
 //!   GL_FAILCLOSED=lock   lock: off, dry (log only) or lock (LockWorkStation)

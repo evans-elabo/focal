@@ -58,6 +58,9 @@ const T_AFTER: usize = 5;
 
 struct Tile {
     hwnd: HWND,
+    /// Kept above everything (catchers, the old barrier); false for the
+    /// blur of the `below` shape, which sits under the locked window.
+    topmost: bool,
     /// The blur; None for a catcher (clear, only takes clicks).
     _target: Option<DesktopWindowTarget>,
 }
@@ -68,6 +71,8 @@ struct Stats {
     intruders: u32,
     rebuilt: u32,
     reasserted: u32,
+    /// `below`: times the blur was put back under the locked window.
+    reordered: u32,
 }
 
 struct Lock {
@@ -78,8 +83,14 @@ struct Lock {
     locked: HWND,
     locked_pid: u32,
     layout: Vec<RECT>,
-    /// One window per display with the hole cut out (true), or four tiles.
+    /// A blur window and a taskbar catcher per display (true), or four tiles.
     region: bool,
+    /// The blur sits directly under the locked window, as Focal's blur sits
+    /// under the window in front, with no hole (`GL_SHAPE=below`, the
+    /// default); otherwise it is above everything with the hole cut out.
+    below: bool,
+    /// The blur couldn't go under the locked window (it is elevated).
+    below_refused: bool,
     asking: Option<Instant>,
     hello: String,
     stats: Stats,
@@ -192,6 +203,8 @@ pub fn run(seconds: u64) -> windows::core::Result<()> {
             locked_pid: 0,
             layout: Vec::new(),
             region: std::env::var("GL_SHAPE").map(|v| v != "tiles").unwrap_or(true),
+            below: std::env::var("GL_SHAPE").map(|v| v == "below").unwrap_or(true),
+            below_refused: false,
             asking: None,
             hello,
             stats: Stats::default(),
@@ -279,9 +292,18 @@ impl Lock {
             }
         }
         self.layout.clear();
-        log!("barrier: {}", if self.region { "one window per display, hole cut out; taskbar clear but caught" } else { "four tiles per display" });
+        log!(
+            "barrier: {}",
+            if self.below {
+                "one blur window per display directly under the locked window (no hole); taskbar clear but caught"
+            } else if self.region {
+                "one window per display, hole cut out; taskbar clear but caught"
+            } else {
+                "four tiles per display"
+            }
+        );
         for _ in 0..monitors().len() {
-            let made = if self.region { vec![self.tile(), self.catcher()] } else { (0..4).map(|_| self.tile()).collect() };
+            let made = if self.region { vec![self.tile(!self.below), self.catcher()] } else { (0..4).map(|_| self.tile(true)).collect() };
             for t in made {
                 match t {
                     Ok(t) => self.tiles.push(t),
@@ -292,8 +314,11 @@ impl Lock {
         self.place();
     }
 
-    fn tile(&self) -> windows::core::Result<Tile> {
-        let ex = WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_NOREDIRECTIONBITMAP;
+    fn tile(&self, topmost: bool) -> windows::core::Result<Tile> {
+        let mut ex = WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_NOREDIRECTIONBITMAP;
+        if topmost {
+            ex |= WS_EX_TOPMOST;
+        }
         let hwnd = unsafe { CreateWindowExW(ex, w!("S12Tile"), w!("S12 barrier"), WS_POPUP, 0, 0, 1, 1, None, None, Some(self.instance), None)? };
         let on: i32 = 1;
         unsafe {
@@ -313,7 +338,7 @@ impl Lock {
         if let Some(t) = &self.taskbar {
             log!("mark full-screen: {:?}", unsafe { t.MarkFullscreenWindow(hwnd, true) });
         }
-        Ok(Tile { hwnd, _target: Some(target) })
+        Ok(Tile { hwnd, topmost, _target: Some(target) })
     }
 
     /// A clear window that only catches clicks: over the taskbar, so it
@@ -322,7 +347,7 @@ impl Lock {
         let ex = WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_LAYERED;
         let hwnd = unsafe { CreateWindowExW(ex, w!("S12Tile"), w!("S12 taskbar catcher"), WS_POPUP, 0, 0, 1, 1, None, None, Some(self.instance), None)? };
         unsafe { SetLayeredWindowAttributes(hwnd, COLORREF(0), 1, LWA_ALPHA)? };
-        Ok(Tile { hwnd, _target: None })
+        Ok(Tile { hwnd, topmost: true, _target: None })
     }
 
     /// The hole on `display`: the locked window's part of its work area
@@ -341,6 +366,8 @@ impl Lock {
         for &(m, work) in &shown {
             let hole = self.hole(work);
             if self.region {
+                // Under the locked window the blur needs no hole.
+                let hole = if self.below { None } else { hole };
                 layout.extend([m, work, hole.unwrap_or_default()]);
                 continue;
             }
@@ -372,6 +399,14 @@ impl Lock {
                 let (w, ht) = (m.right - m.left, m.bottom - m.top);
                 let at = |r: RECT| unsafe { CreateRectRgn(r.left - m.left, r.top - m.top, r.right - m.left, r.bottom - m.top) };
                 unsafe {
+                    if self.below {
+                        // The whole display; its place in the order is
+                        // `order`'s job, so leave the z-order alone here.
+                        SetWindowRgn(self.tiles[2 * i].hwnd, None, true);
+                        let _ = SetWindowPos(self.tiles[2 * i].hwnd, None, m.left, m.top, w, ht, SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW);
+                    }
+                }
+                unsafe {
                     // The blur: the work area less the hole.
                     let blur = at(work);
                     if h.right > h.left {
@@ -380,8 +415,12 @@ impl Lock {
                         let _ = DeleteObject(cut.into());
                     }
                     // The windows own the regions from here on.
-                    SetWindowRgn(self.tiles[2 * i].hwnd, Some(blur), true);
-                    let _ = SetWindowPos(self.tiles[2 * i].hwnd, Some(HWND_TOPMOST), m.left, m.top, w, ht, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                    if self.below {
+                        let _ = DeleteObject(blur.into());
+                    } else {
+                        SetWindowRgn(self.tiles[2 * i].hwnd, Some(blur), true);
+                        let _ = SetWindowPos(self.tiles[2 * i].hwnd, Some(HWND_TOPMOST), m.left, m.top, w, ht, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                    }
                     // The catcher: the display less the work area (the taskbar).
                     let bar = at(m);
                     let inner = at(work);
@@ -412,6 +451,46 @@ impl Lock {
             let _ = EndDeferWindowPos(dwp);
         }
         self.layout = layout;
+    }
+
+    /// `below`: keep the blur windows directly under the locked window,
+    /// chained one under another, as Focal keeps its blur under the window
+    /// in front. A window above the locked one is then whole and sharp (as
+    /// it would be unlocked), and goes wholly under the blur when the
+    /// locked window comes forward again. Costs one `GetWindow` per display
+    /// when nothing moved.
+    fn order(&mut self) {
+        if !self.below || self.session_locked || self.below_refused {
+            return;
+        }
+        let locked_shows = showing(self.locked);
+        let mut after = self.locked;
+        let blurs: Vec<HWND> = self.tiles.iter().filter(|t| !t.topmost).map(|t| t.hwnd).collect();
+        for (i, b) in blurs.into_iter().enumerate() {
+            let prev = unsafe { GetWindow(b, GW_HWNDPREV) }.ok().filter(|p| !p.is_invalid());
+            let target = if locked_shows || i > 0 {
+                (prev != Some(after)).then_some(after)
+            } else {
+                // Nothing to sit under: on top of the ordinary windows.
+                prev.filter(|&p| !topmost(p)).map(|_| HWND_TOP)
+            };
+            if let Some(t) = target {
+                match unsafe { SetWindowPos(b, Some(t), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) } {
+                    Ok(()) => self.stats.reordered += 1,
+                    Err(e) if e.code() == E_ACCESSDENIED => {
+                        // An elevated locked window: fall back to the hole.
+                        log!("blur under the locked window refused (it runs as administrator): the hole shape is used instead");
+                        self.below_refused = true;
+                        self.below = false;
+                        self.layout.clear();
+                        self.build();
+                        return;
+                    }
+                    Err(e) => log!("ordering the blur: {e}"),
+                }
+            }
+            after = b;
+        }
     }
 
     /// Bring the locked window forward (and so its desktop back). Windows
@@ -491,8 +570,12 @@ impl Lock {
                 log!("above the barrier: {} {}{}", describe(w), rect(frame(w)), if self.asking.is_some() { " (while asking Hello)" } else { "" });
             }
         }
-        if !above.is_empty() && self.asking.is_none() {
-            for t in &self.tiles {
+        // An elevated window can't be got above (UIPI): run C1 tried 685
+        // times in vain against Task Manager set Always on top. Only try
+        // when something above can be beaten.
+        let beatable = above.iter().any(|&w| elevated(pid_of(w)) != Some(true));
+        if beatable && self.asking.is_none() {
+            for t in self.tiles.iter().filter(|t| t.topmost) {
                 unsafe {
                     let _ = SetWindowPos(t.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                 }
@@ -616,11 +699,12 @@ impl Lock {
     fn end(&mut self, why: &str) {
         let s = &self.stats;
         log!(
-            "END: {why}. clicks caught {}, intruders {}, barrier rebuilt {}, put back on top {}",
+            "END: {why}. clicks caught {}, intruders {}, barrier rebuilt {}, put back on top {}, blur put back under the locked window {}",
             s.clicks,
             s.intruders,
             s.rebuilt,
-            s.reasserted
+            s.reasserted,
+            s.reordered
         );
         if let Some(h) = &self.helper {
             h.clean();
@@ -660,7 +744,10 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         WM_TIMER => {
             match wp.0 {
                 T_START => with("start", |l| l.start()),
-                T_FRAME => with("frame", |l| l.place()),
+                T_FRAME => with("frame", |l| {
+                    l.place();
+                    l.order();
+                }),
                 T_CHECK => with("check", |l| l.check()),
                 T_END => with("end", |l| l.end("time is up")),
                 T_AFTER => {
@@ -674,7 +761,10 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             LRESULT(0)
         }
         WM_FRONT => {
-            with("front", |l| l.front_changed(HWND(wp.0 as *mut _)));
+            with("front", |l| {
+                l.front_changed(HWND(wp.0 as *mut _));
+                l.order();
+            });
             LRESULT(0)
         }
         WM_HELLO => {

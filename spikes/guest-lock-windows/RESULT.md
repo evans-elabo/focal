@@ -2,11 +2,11 @@
 
 **Question:** can Focal lock a Windows PC to chosen windows the way ADR-038 locks the Mac, with what docs/guest-lock-research.md §4 proposes (a barrier, a low-level keyboard hook, a foreground watchdog, Windows Hello, `LockWorkStation` when Focal dies), and no administrator rights?
 
-**Answer: yes, as the same kind of deterrent, with one gap the Mac doesn't have: touchpad swipes.** Run on 2026-12-12 on Windows 11 26H2 (build 26300), one 2560×1600 display with a precision touchpad, release build, no administrator rights. One automated test (the keys), the rest by hand: the log of each run, and what the person running it reported seeing. Each finding says which.
+**Answer: yes, as the same kind of deterrent, with one gap the Mac doesn't have: touchpad swipes.** The blur works best as Focal's own does on Windows: under the locked window, not above everything with a hole. Run on 2026-12-12 on Windows 11 26H2 (build 26300), one 2560×1600 display with a precision touchpad, release build, no administrator rights. One automated test (the keys), the rest by hand: the log of each run, and what the person running it reported seeing. Each finding says which.
 
 | Question | Answer |
 |---|---|
-| Q1 Barrier | **Yes.** One blurred window per display with the hole cut out by a window region, and a clear click catcher over the taskbar. Every click outside the locked window was caught. |
+| Q1 Barrier | **Yes.** One blur window per display kept directly under the locked window, as Focal's blur sits under the window in front (no hole), and a clear click catcher over the taskbar. Every click outside the locked window was caught; windows in front stay whole and sharp. |
 | Q2 Keyboard filter | **Yes, except Ctrl+Alt+Del** (as expected). 19 shortcuts held in the automated test, and by hand. Touchpad swipes are not keys and get through. |
 | Q3 Unlock | **Yes, with Windows Hello.** Its prompt shows above the barrier. Fingerprint and PIN work. Face didn't, for reasons not found. |
 | Q4 Watchdog | **Partly.** Windows that come forward are seen at once. Elevated ones (Task Manager) can't be minimised or pushed down; they stay under the blur unless set Always on top. Another desktop can be left only after Windows finishes its animation (0.7–1 s). |
@@ -17,7 +17,8 @@
 One binary, one mode per question (`src/main.rs` lists them). Nothing needs administrator rights. Every mode ends by itself after a set time, so a barrier can't strand the PC.
 
 - **`lock [seconds]`** waits `GL_DELAY` seconds, then locks to the window in front:
-  - **The barrier:** per display, a topmost window with the host backdrop (the blur Focal's Windows overlay uses, S6) and a dark tint, clipped by a window region to the display's work area less the hole. A second, clear window (alpha 1, so it is hit-tested) covers the rest of the display, that is the taskbar. Both answer `WM_NCHITTEST` with `HTCLIENT` and `WM_MOUSEACTIVATE` with `MA_NOACTIVATE`. The hole follows the window every 15 ms. `GL_SHAPE=tiles` keeps the first design (four blurred windows around the hole) for comparison.
+  - **The barrier** (`GL_SHAPE=below`, the default): per display, a window over the whole display with the host backdrop (the blur Focal's Windows overlay uses, S6) and a dark tint, **not topmost, ordered directly under the locked window** (and each further display's under the one before). Every 15 ms, and on each change of the front window, one `GetWindow(GW_HWNDPREV)` checks it is still there; if not, one `SetWindowPos` puts it back. A second, clear window (alpha 1, so it is hit-tested), topmost, covers the rest of the display, that is the taskbar. Both answer `WM_NCHITTEST` with `HTCLIENT` and `WM_MOUSEACTIVATE` with `MA_NOACTIVATE`.
+  - The two earlier shapes are kept for comparison: `GL_SHAPE=region`, the blur topmost with the hole cut out by a window region and moved every 15 ms; `GL_SHAPE=tiles`, four topmost blurred windows around the hole. If the locked window is elevated, the blur can't go under it and the lock falls back to `region`.
   - **Every 100 ms** it puts the barrier back on top if something is above it, and checks that the locked window is on the current virtual desktop (`IVirtualDesktopManager`).
   - **The filter:** a `WH_KEYBOARD_LL` hook on its own thread, dropping what `focal_core::lock::windows_drops` lists. It only looks at a key when Ctrl, Alt or Win is held. The Windows key is either dropped or masked (`GL_WIN=mask`: let through, and on its release a key that does nothing, 0xE8, is sent first so Start doesn't open).
   - **The watchdog:** `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)`. Another app's window coming forward is minimised and the locked window asked forward. The desktop, the desktop-switch screen or Task View coming forward sends the locked window forward.
@@ -30,8 +31,18 @@ One binary, one mode per question (`src/main.rs` lists them). Nothing needs admi
 
 ## Findings
 
-### 1. The barrier must be one window per display, not tiles ✅ (Q1)
-The first design used four blurred windows around the hole. By eye: while the window was dragged, lines showed where the tiles met and moved with it. Each window blurs its own backdrop, so the edges don't match. One window per display, with the hole cut out by `SetWindowRgn`, fixed it (by eye: no lines in the later runs). The host backdrop and the composition visuals are clipped by the region, and so is hit-testing: no click reached anything behind the barrier in any run.
+### 1. The blur belongs under the locked window, not above everything with a hole ✅ (Q1)
+Three shapes were run, each fixing what the one before showed by eye:
+
+| Shape | Runs | Seen |
+|---|---|---|
+| `tiles`: four topmost blurred windows around the hole | A, A2, A3 | Lines where the tiles met, moving with a dragged window: each window blurs its own backdrop, so the edges don't match. |
+| `region`: one topmost blurred window per display, the hole cut by `SetWindowRgn` | A5 to B5 | No lines. But a window in front of the locked one (Task Manager) showed only inside the hole: dragged across, it seemed to sink into the blur at one edge and come out at another, and below the blur over the taskbar. The hole is redrawn every 15 ms while the window moves. |
+| **`below`**: one blur window per display, **not topmost, directly under the locked window**, no hole | C1 | "Smooth and sharp, no hole effect anymore, no flicker." Task Manager, dragged over the locked window, the blur and the taskbar, was whole and sharp throughout. |
+
+`below` is how Focal's own Windows blur works (S5, S6: kept directly under the window in front), so the lock looks like Focal unlocked: a window above the locked one is whole and sharp, a window below is wholly blurred, never cut. It also does less work: a dragged or resized locked window needs nothing from the lock (DWM composes it over the blur), where `region` built and set a new region every 15 ms. In C1 the blur had to be put back under the locked window **12 times** in 109 s, each one `SetWindowPos` call; the rest of the time the check is one `GetWindow`.
+
+Clicks: the blur and the taskbar catcher took every click outside the locked window in every shape; with `below`, a window above the locked one takes its own clicks, as it would unlocked. An app's window that comes forward is minimised by the watchdog at once (finding 7), so what can stay above is what Windows won't let Focal move: elevated windows (finding 6), the shell's, Hello's prompt.
 
 ### 2. The taskbar's window is taller than the taskbar ✅ (Q1)
 `Shell_TrayWnd` reaches above the bar that shows. Cutting the hole at the taskbar's window cut the bottom off a maximised window. The display's work area (`rcWork`) gives the right edge.
@@ -59,7 +70,7 @@ Ctrl+Alt+Del passes: the hook sees it, Windows acts on it anyway.
 
 ### 5. Touchpad swipes are the gap ❌ (Q2, Q4)
 Gestures aren't keys, so the filter never sees them.
-- **Four fingers sideways** goes to the next desktop (by eye). The barrier is a set of topmost tool windows, and it is on the new desktop too, so everything there is blurred and a click asks for the owner (run A7).
+- **Four fingers sideways** goes to the next desktop (by eye). With the `region` shape the barrier (topmost tool windows) was on the new desktop too, so everything there was blurred and a click asked for the owner (run A7). Not run with `below`.
   - Asking the locked window forward brings its desktop back, but only from the foreground. From the background `SetForegroundWindow` returned true and nothing happened, 15 times (A7). Sending a key that does nothing (0xE8) first makes Windows allow it.
   - Even then, Windows switches back only when its slide has finished: 0.7 and 1.0 s on the other desktop (A9).
 - **Three or four fingers up** opens Task View, **above the blur, with every open window as a thumbnail** (by eye, A9). It went away by itself after 1.4 s (the locked window came forward as the gesture ended). Whether a window could be picked in it wasn't tried.
@@ -72,8 +83,9 @@ What could close it, none of it tried:
 ### 6. Task Manager: reachable, and it can end Focal ⚠️ (Q4)
 Ctrl+Alt+Del then Task Manager works (runs B to B5). Task Manager is elevated:
 - the watchdog can't minimise it, and can't bring the locked window forward over it from the background (both refused);
-- it isn't topmost, so it opens under the blur and is usable only through the hole (B4: its End task confirmation opened under the blur);
-- with **Options › Always on top** it is above the blur, and so are its dialogs; putting the barrier back on top doesn't get above an elevated window (B5).
+- with the `region` shape it opened under the blur and was usable only through the hole (B4: its End task confirmation opened under the blur);
+- with the `below` shape it is whole and sharp while it is in front, and goes wholly under the blur when the locked window comes forward (as it would unlocked); C1 had it set Always on top, so this second half wasn't seen;
+- with **Options › Always on top** it is above everything, the blur included, and so are its dialogs. Nothing gets above an elevated window: C1 tried to put the taskbar catcher back on top **685 times**, in vain. The spike now doesn't try when only elevated windows are above (not run since).
 
 Ending Focal from it locks the PC (finding 9).
 
@@ -107,14 +119,16 @@ Ending Focal from it locks the PC (finding 9).
 ## Not tried
 - Win+L by hand, and Ctrl+Alt+Del's Lock, Switch user and Sign out (they all lead to the sign-in screen, so they should end the lock the same way).
 - `GL_FULLSCREEN` (`ITaskbarList2::MarkFullscreenWindow`): the taskbar catcher made it unnecessary.
-- Two displays, displays changing during a lock, a locked window going full screen or closing.
+- Two displays, displays changing during a lock, a locked window going full screen, minimised or closing.
+- With the `below` shape: swipes, Hello's prompt over it (C1: seen, it works), Task Manager not Always on top dropping under the blur, an elevated locked window (the fallback to `region`).
 - The locked app's own shortcuts (new window, Ctrl+N in a browser), and a focused elevated window (the hook sees nothing then).
 - Picking a window in Task View, clicking on the other desktop before the switch back.
 - Notifications, the notification centre and quick settings opened with the mouse (the taskbar catcher takes those clicks).
 - Battery saver, sleep, and a standard (non-administrator) account.
 
 ## What it means for the Windows feature
-- **The same layers as the Mac work**, with no rights: the barrier (one host-backdrop window per display with a region; a clear catcher over the taskbar), the hook (Windows key masked), the watchdog, Hello, `WTS_SESSION_UNLOCK`, and `LockWorkStation` from a helper started under Explorer.
+- **The same layers as the Mac work**, with no rights: the blur (one host-backdrop window per display, kept directly under the locked window, with no hole; a clear catcher over the taskbar), the hook (Windows key masked), the watchdog, Hello, `WTS_SESSION_UNLOCK`, and `LockWorkStation` from a helper started under Explorer.
+- **The blur can be Focal's own overlay**, in the same place in the order it already keeps (under the window in front, here the locked one), with the same rules (place again after a front change, leave the shell alone, fall back when the window is elevated). The lock adds the taskbar catcher, the watchdog and the click-to-unlock.
 - **Windows is weaker than the Mac in two places:** Ctrl+Alt+Del to Task Manager (it can end Focal, which locks the PC), and touchpad swipes (another desktop for up to a second; Task View shows every open window). The first is the research doc's known limit. **The second needs a decision before the feature is built:** stop it (turning gestures off, or closing Task View at once, both untried) or state it.
 - **Hello must have focus** for fingerprint (and presumably face): the prompt's owner is activated first.
 - **No Hello, no unlock but Win+L.** The card should say so where Hello isn't set up.
