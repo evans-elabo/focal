@@ -3,13 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark light">
+<meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Focal">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#0b0a12" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f3f1f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000">
 <meta name="format-detection" content="telephone=no">
 <link rel="apple-touch-icon" href="/icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -19,431 +18,426 @@
   local network, over plain HTTP. Browsers give such pages no WebCrypto,
   so SHA-256, HMAC and the sealed envelope are written out below; their
   output is pinned by `crypto_vectors` (mod.rs) and `envelope_vectors`
-  (ops.rs). One file, no dependencies: nothing is fetched from anywhere
-  but Focal.
+  (ops.rs). One file and its two typefaces, both served by Focal: nothing
+  is fetched from anywhere else.
 -->
 <style>
-  /* Design (ADR-037): Liquid Glass, as iOS 26 draws it. Everything sits on
-     glass over a still, colourful backdrop (#ambient): cards and tiles are
-     frosted glass that blurs and tints it, and the bars, tab bar, sheets
-     and toast are clearer glass floating above them. Glass never sits on
-     glass: things inside a card or sheet are tinted, not blurred again. */
+  /* Design (ADR-037, round 3, dark): content sits on solid surfaces on a
+     black ground, and only the controls float above it on glass: the tab
+     bar, the power button, the bar for the app in front, and the round
+     buttons at the top. Content scrolls under that glass, which blurs and
+     brightens it, and softens as it nears the bars. Sora sets titles and
+     numbers; Instrument Sans everything that is read. */
+  @font-face { font-family: "Sora"; font-weight: 100 800; font-display: swap; src: url(/fonts/sora.woff2) format("woff2"); }
+  @font-face { font-family: "Instrument Sans"; font-weight: 400 700; font-display: swap; src: url(/fonts/instrument-sans.woff2) format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: "Instrument Sans"; font-weight: 400 700; font-display: swap; src: url(/fonts/instrument-sans-ext.woff2) format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
   :root {
-    --bg: #07060f; --ink: #f7f5fc; --sub: #bcb6d2; --label: #c6c0dc; --faint: rgba(247,245,252,.42);
-    /* Content glass: cards, tiles. A sheen from the top left over a light
-       tint, on a blurred, more saturated backdrop. */
-    --card: linear-gradient(160deg, rgba(255,255,255,.17), rgba(255,255,255,.06) 42%, rgba(255,255,255,.09)), rgba(20,16,40,.3);
-    --card-blur: blur(22px) saturate(185%);
-    --card-rim: inset 0 1px 0 rgba(255,255,255,.26), inset 0 0 0 1px rgba(255,255,255,.1);
-    --card-shadow: 0 14px 34px rgba(0,0,0,.26);
-    /* Inside glass: tinted, never blurred again. */
-    --inset: rgba(255,255,255,.075); --surface-2: rgba(255,255,255,.13);
-    --edge: rgba(255,255,255,.11); --sep: rgba(255,255,255,.11);
-    --track: rgba(255,255,255,.17); --seg: rgba(255,255,255,.17);
-    /* Wells for segmented controls: darker than the glass around them, so
-       their labels stay readable whatever colour is behind. */
-    --well: rgba(6,4,18,.34);
-    --acc: #c0acff; --acc-solid: #7453f0; --acc-deep: #6443e6; --on-acc: #fff; --warn: #ffbb57; --bad: #ffa59b; --good: #45e3ab;
-    --tint: #7453f0;
-    /* Chrome glass: the bars, tab bar, sheets and toast. Clearer, blurred
-       harder, with a bright rim. */
-    --glass: rgba(44,38,70,.34); --glass-strong: rgba(34,30,56,.56);
-    --glass-blur: blur(26px) saturate(190%);
-    --glass-rim: inset 0 1px 0 rgba(255,255,255,.28), inset 0 0 0 1px rgba(255,255,255,.1), inset 0 -1px 1px rgba(255,255,255,.05);
-    --glass-shadow: 0 12px 34px rgba(0,0,0,.34), 0 1px 3px rgba(0,0,0,.2);
-    --solid: #1b1929; --lens: rgba(255,255,255,.16);
-    /* The backdrop: a few large lights in the tint and its neighbours. */
-    --o1: color-mix(in srgb, var(--tint) 66%, transparent); --o2: rgba(34,188,232,.46); --o3: rgba(220,70,175,.4);
-    --o4: rgba(255,112,58,.34); --o5: rgba(72,92,255,.42);
-    --r: 28px; --pad: 16px;
-    /* The floating tab bar: a 62px capsule, inset from the screen's edges. */
-    --tab-h: 62px; --tab-gap: max(calc(env(safe-area-inset-bottom, 0px) - 13px), 12px);
-    --bar-h: 52px; --top-gap: max(env(safe-area-inset-top, 0px), 10px);
+    --bg: #000; --surf: #16171a; --surf2: #24252a; --ink: #f3f4f6; --ink2: #a7abb4; --line: rgba(255,255,255,.08);
+    --on: #f3f4f6; --on-ink: #0e0f12; --on-ink2: rgba(14,15,18,.68);
+    --acc: #6cb0ff; --acc-soft: rgba(108,176,255,.16); --good: #62e08e; --dot: #30d158; --warn: #ffb45c; --bad: #ff7b6e;
+    --track: rgba(255,255,255,.16); --hero: #24252b; --ring: rgba(255,255,255,.08);
+    /* Glass: a frosted fill, a bright rim along the top, and a soft lift. */
+    --glass: rgba(38,39,44,.5); --glass-blur: blur(14px) saturate(200%);
+    --glass-rim: inset 0 0 0 1px rgba(255,255,255,.17), inset 0 1px 0 rgba(255,255,255,.26);
+    --glass-shadow: 0 12px 34px rgba(0,0,0,.7), 0 0 0 .5px rgba(0,0,0,.6);
+    --lens: rgba(255,255,255,.15);
+    --sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --display: "Sora", "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --pad: 16px;
+    /* The floating bar: the tab bar and the power button, inset from the
+       screen's edges, and the bar for the app in front above them. */
+    --tab-h: 62px; --acc-h: 56px; --tab-gap: max(calc(env(safe-area-inset-bottom, 0px) - 8px), 14px);
+    --top: max(env(safe-area-inset-top, 0px), 12px);
   }
-  @media (prefers-color-scheme: light) {
-    :root {
-      --bg: #e7e9fb; --ink: #110e1b; --sub: #3f3a55; --label: #3c3752; --faint: rgba(17,14,27,.4);
-      --card: linear-gradient(160deg, rgba(255,255,255,.66), rgba(255,255,255,.3) 44%, rgba(255,255,255,.4)), rgba(255,255,255,.06);
-      --card-blur: blur(22px) saturate(190%);
-      --card-rim: inset 0 1px 0 rgba(255,255,255,.95), inset 0 0 0 1px rgba(255,255,255,.5);
-      --card-shadow: 0 14px 32px rgba(70,45,160,.13);
-      --inset: rgba(255,255,255,.42); --surface-2: rgba(255,255,255,.55);
-      --edge: rgba(40,25,110,.09); --sep: rgba(40,25,110,.1);
-      --track: rgba(40,25,110,.12); --seg: rgba(255,255,255,.95); --well: rgba(40,25,110,.09);
-      --acc: #5634d8; --acc-solid: #7453f0; --warn: #8a4d00; --bad: #a8271a; --good: #077a51; --acc-deep: #5d3be0;
-      --glass: rgba(255,255,255,.34); --glass-strong: rgba(255,255,255,.56);
-      --glass-rim: inset 0 1px 0 rgba(255,255,255,.98), inset 0 0 0 1px rgba(255,255,255,.55), inset 0 -1px 1px rgba(40,25,110,.05);
-      --glass-shadow: 0 12px 32px rgba(70,45,160,.16), 0 1px 3px rgba(70,45,160,.1);
-      --solid: #fbfaff; --lens: rgba(255,255,255,.7);
-      --o1: color-mix(in srgb, var(--tint) 46%, transparent); --o2: rgba(70,182,255,.5); --o3: rgba(255,112,186,.42);
-      --o4: rgba(255,166,96,.48); --o5: rgba(60,212,176,.38);
-    }
-  }
-  /* Reduce Transparency: glass becomes solid, as on iOS. */
+  /* Reduce Transparency: the glass turns solid, as on iOS. */
   @media (prefers-reduced-transparency: reduce) {
-    :root { --card: var(--solid); --card-blur: none; --glass: var(--solid); --glass-strong: var(--solid); --glass-blur: none; }
-    #ambient { opacity: .35; }
+    :root { --glass: #1f2024; --glass-blur: none; }
+    .edge, .bar::before { display: none; }
   }
   @media (prefers-contrast: more) {
-    :root { --sub: #e0dcef; --label: #e0dcef; --edge: rgba(255,255,255,.45); --sep: rgba(255,255,255,.32); --track: rgba(255,255,255,.34);
-      --card: var(--solid); --card-blur: none; --card-rim: inset 0 0 0 1.5px rgba(255,255,255,.5);
-      --glass: var(--solid); --glass-strong: var(--solid); --glass-blur: none; --glass-rim: inset 0 0 0 1.5px rgba(255,255,255,.55); }
-  }
-  @media (prefers-contrast: more) and (prefers-color-scheme: light) {
-    :root { --sub: #2c2840; --label: #2c2840; --edge: rgba(20,10,60,.45); --sep: rgba(20,10,60,.3); --track: rgba(20,10,60,.28);
-      --card-rim: inset 0 0 0 1.5px rgba(20,10,60,.45); --glass-rim: inset 0 0 0 1.5px rgba(20,10,60,.45); }
+    :root { --ink2: #d3d6dc; --line: rgba(255,255,255,.3); --track: rgba(255,255,255,.4); --glass: #1f2024; --glass-blur: none;
+      --glass-rim: inset 0 0 0 1.5px rgba(255,255,255,.6); --surf: #1b1c20; }
+    .card, .tile, .radio { box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.3); }
   }
 
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html { font: 17px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-    -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg);
+  html { font: 17px/1.4 var(--sans); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); color-scheme: dark;
     /* Anchors and keyboard focus stop clear of the floating bars. */
-    scroll-padding-top: calc(var(--top-gap) + var(--bar-h) + 8px);
-    scroll-padding-bottom: calc(var(--tab-gap) + var(--tab-h) + 16px); }
+    scroll-padding-top: calc(var(--top) + 64px);
+    scroll-padding-bottom: calc(var(--tab-gap) + var(--tab-h) + var(--acc-h) + 32px); }
   /* Follow the phone's text size (Dynamic Type) where the browser can. */
-  @supports (font: -apple-system-body) { html { font: -apple-system-body; line-height: 1.35; } }
-  /* The page's background is on html, opaque, so Safari 26 tints its own
-     bars from it; body stays clear to show the light behind the glass. */
-  body { margin: 0; background: transparent; color: var(--ink); min-height: 100dvh; overscroll-behavior-y: none; }
+  @supports (font: -apple-system-body) { html { font: -apple-system-body; line-height: 1.4; font-family: var(--sans); } }
+  body { margin: 0; color: var(--ink); min-height: 100dvh; overscroll-behavior-y: none; -webkit-font-smoothing: antialiased; }
   @media (display-mode: standalone) { body { min-height: 100lvh; } }
   button, input, select { font: inherit; color: inherit; }
   button { cursor: pointer; }
   [hidden] { display: none !important; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  :focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; border-radius: 10px; }
-  /* Headings that take focus only so VoiceOver starts there. */
+  :focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; border-radius: 12px; }
   [tabindex="-1"]:focus { outline: none; }
-  svg.i { width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  svg.i { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  b, strong { font-weight: 600; color: var(--ink); }
+
+  /* ---- type ---- */
+  h1, .t-large { font: 600 1.76rem/1.2 var(--display); letter-spacing: -.023em; margin: 0; }
+  .t-title { font: 600 1.18rem/1.3 var(--display); letter-spacing: -.015em; }
+  .t-num { font: 300 3.76rem/1.03 var(--display); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+  .t-head { font-size: .82rem; font-weight: 600; color: var(--ink2); margin: 26px 4px 8px; display: flex; justify-content: space-between; align-items: center; min-height: 1.6rem; }
+  .t { font-weight: 600; }
+  .d { color: var(--ink2); font-size: .82rem; margin-top: 2px; }
+  .d.warn, output.warn { color: var(--warn) !important; }
+  .eye { font-size: .76rem; font-weight: 600; letter-spacing: .01em; }
+  .foot { color: var(--ink2); font-size: .82rem; margin: 10px 4px 0; }
+  .hint { color: var(--ink2); font-size: .88rem; padding: 14px 0; }
 
   /* ---- glass ---- */
-  .glass { position: relative; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-    box-shadow: var(--glass-rim), var(--glass-shadow); }
-  .card, .tiles:not(.four) > .tile { position: relative; background: var(--card); -webkit-backdrop-filter: var(--card-blur); backdrop-filter: var(--card-blur);
-    box-shadow: var(--card-rim), var(--card-shadow); }
-  /* The rim: a 1px edge that catches light at the top left and bottom right. */
-  .glass::after, .card::after, .tiles:not(.four) > .tile::after { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; padding: 1px; pointer-events: none;
-    background: linear-gradient(150deg, rgba(255,255,255,.5), rgba(255,255,255,.06) 30%, rgba(255,255,255,0) 60%, rgba(255,255,255,.2));
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
-  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { .glass::after, .card::after, .tiles:not(.four) > .tile::after { display: none; } }
-
-  /* ---- the light behind it all ----
-     A still wash of colour, tinted by the look in use, for the glass to
-     bend. It doesn't move: anything moving under glass is re-blurred on
-     every frame. */
-  #ambient { position: fixed; left: 0; right: 0; top: 0; height: calc(100lvh + 120px); z-index: -1; pointer-events: none; background-color: var(--bg);
-    background-image:
-      radial-gradient(circle 54vmax at 4% 2%, var(--o1), transparent 66%),
-      radial-gradient(circle 40vmax at 104% 20%, var(--o2), transparent 64%),
-      radial-gradient(circle 42vmax at 14% 56%, var(--o5), transparent 66%),
-      radial-gradient(circle 46vmax at 96% 74%, var(--o3), transparent 66%),
-      radial-gradient(circle 40vmax at 34% 104%, var(--o4), transparent 66%);
-    transition: background-color .6s; }
+  .glass { background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-rim), var(--glass-shadow); }
+  /* The scroll edge: content softens and blurs as it nears the bars. */
+  .edge { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: calc(var(--tab-gap) + var(--tab-h) + var(--acc-h) + 60px); pointer-events: none;
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); background: rgba(0,0,0,.55);
+    -webkit-mask-image: linear-gradient(to top, #000 55%, transparent); mask-image: linear-gradient(to top, #000 55%, transparent); }
 
   /* ---- frame ---- */
   .wrap { max-width: 560px; margin: 0 auto; padding-left: var(--pad); padding-right: var(--pad); }
-  /* The top bar: transparent at rest. Content scrolling under it fades
-     and blurs into it (iOS 26's scroll edge effect), with no hard line. */
-  .bar { position: fixed; z-index: 5; left: 0; right: 0; top: 0; padding-top: var(--top-gap); pointer-events: none; }
-  .bar::before { content: ""; position: absolute; inset: 0 0 -26px; opacity: 0; transition: opacity .25s;
-    background: linear-gradient(color-mix(in srgb, var(--bg) 62%, transparent), color-mix(in srgb, var(--bg) 22%, transparent) 60%, transparent);
-    -webkit-backdrop-filter: blur(16px) saturate(170%); backdrop-filter: blur(16px) saturate(170%);
-    -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+  /* The top bar: empty at rest. Scrolled, content blurs into it and the
+     screen's title shows small in it. */
+  .bar { position: fixed; z-index: 5; left: 0; right: 0; top: 0; height: calc(var(--top) + 52px); pointer-events: none; }
+  .bar::before { content: ""; position: absolute; inset: 0 0 -24px; opacity: 0; transition: opacity .25s; background: rgba(0,0,0,.6);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
   .scrolled .bar::before { opacity: 1; }
-  .bar .wrap { position: relative; height: var(--bar-h); display: flex; align-items: center; justify-content: flex-end; }
-  /* Centred on the screen, clear of the capsule drawn in beside it. */
-  #bar-title { position: absolute; left: 50%; top: 50%; transform: translate(-50%, calc(-50% + 4px)); max-width: calc(100% - 2 * (var(--pad) + 52px));
-    font-weight: 650; font-size: 1rem; opacity: 0; transition: opacity .2s, transform .2s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .titled #bar-title { transform: translate(-50%, -50%); }
-  .titled #bar-title { opacity: 1; }
-  /* The status capsule: which Mac, and whether the blur is on. Scrolled,
-     it draws in to the Mac and its dot, to leave the title room. */
-  .pill { pointer-events: auto; display: inline-flex; align-items: center; min-height: 40px; max-width: 100%;
-    padding: 0 14px 0 9px; border: 0; border-radius: 99px; color: var(--ink); font-size: .85rem; font-weight: 600;
-    transition: padding .35s cubic-bezier(.3,1.2,.5,1), transform .15s; }
-  .pill .mac { position: relative; flex: none; display: grid; place-items: center; width: 24px; height: 24px; }
-  .pill .mac svg.i { width: 1.25rem; height: 1.25rem; color: var(--sub); }
-  .pill .dot { position: absolute; right: -2px; bottom: 1px; width: 9px; height: 9px; border-radius: 50%; background: var(--faint);
-    box-shadow: 0 0 0 2px var(--solid); transition: background .3s; }
-  .pill.on .dot { background: var(--good); } .pill.warn .dot { background: var(--warn); } .pill.bad .dot { background: var(--bad); }
-  .pill #mac-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 62vw; margin-left: 7px;
-    transition: max-width .35s cubic-bezier(.3,1.2,.5,1), opacity .2s, margin .35s; }
-  .titled .pill { padding: 0 8px; }
-  .titled .pill #mac-name { max-width: 0; opacity: 0; margin-left: 0; }
-  .pill:active { transform: scale(.94); }
-  #app > main { padding-top: calc(var(--top-gap) + var(--bar-h) + 2px); padding-bottom: calc(var(--tab-gap) + var(--tab-h) + 28px); }
-  h1 { font-size: 2.05rem; line-height: 1.1; margin: 0 0 6px; letter-spacing: -.025em; font-weight: 760; }
-  #title { margin: 4px 2px 14px; }
-  .view { animation: rise .3s cubic-bezier(.2,.7,.2,1); }
+  #bar-title { position: absolute; left: 50%; bottom: 14px; transform: translate(-50%, 4px); max-width: 60%; font: 600 1rem/1.2 var(--display);
+    opacity: 0; transition: opacity .2s, transform .2s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .titled #bar-title { opacity: 1; transform: translate(-50%, 0); }
+  #app > main { padding-top: calc(var(--top) + 4px); padding-bottom: calc(var(--tab-gap) + var(--tab-h) + var(--acc-h) + 40px); }
+  #app.locking > main { padding-bottom: calc(var(--tab-gap) + var(--tab-h) + var(--acc-h) + 40px); }
+  header.head { display: flex; flex-direction: column; gap: 10px; padding: 4px 4px 14px; }
+  .headrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
+  #status { display: flex; align-items: center; gap: 7px; color: var(--ink2); min-width: 0; flex: 1; margin: 0; }
+  #status .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--dot); }
+  #status.off .dot { background: none; box-shadow: inset 0 0 0 1.5px var(--ink2); }
+  #status .word { color: var(--good); }
+  #status.off .word { color: var(--ink); }
+  #status #mac-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .round { flex: none; width: 44px; height: 44px; border-radius: 22px; border: 0; padding: 0; display: grid; place-items: center; color: var(--ink); }
+  .round svg.i { width: 1.2rem; height: 1.2rem; stroke-width: 2.1; }
+  .round:active { transform: scale(.92); }
+  .view { animation: rise .3s cubic-bezier(.2,.7,.2,1); display: flex; flex-direction: column; }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
-  #app.offline > main { opacity: .5; pointer-events: none; filter: saturate(.5); transition: opacity .2s; }
-  #banner { margin: 0 0 14px; padding: 12px 14px; border-radius: 18px; background: var(--glass-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border: 1px solid var(--warn);
-    display: flex; gap: 10px; align-items: center; font-size: .9rem; }
-  #banner .spin { flex: none; }
+  #app.offline .view, #app.offline #title { opacity: .4; pointer-events: none; transition: opacity .2s; }
+  #banner { margin: 0 0 18px; padding: 16px; border-radius: 26px; background: var(--surf); box-shadow: inset 0 0 0 1.5px var(--ink); display: flex; flex-direction: column; gap: 12px; }
+  #banner .top { display: flex; gap: 12px; align-items: flex-start; }
+  #banner .bot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-left: 48px; }
 
   /* ---- surfaces and rows ---- */
-  .label { font-size: .74rem; font-weight: 680; letter-spacing: .06em; color: var(--label); margin: 26px 18px 8px; display: flex;
-    justify-content: space-between; align-items: center; min-height: 1.6rem; text-transform: uppercase; }
-  .label button { font-size: .8rem; font-weight: 650; letter-spacing: 0; text-transform: none; color: var(--acc); background: none; border: 0;
-    padding: 6px 10px; margin: -6px -10px; border-radius: 99px; min-height: 34px; }
-  .label button.armed { color: var(--warn); }
-  .card { border-radius: var(--r); padding: 4px 18px; }
-  .row { padding: 13px 0; border-top: 1px solid var(--sep); min-height: 54px; display: flex; align-items: center; gap: 12px; }
+  .card { background: var(--surf); border-radius: 26px; padding: 0 16px; overflow: hidden; }
+  .row { padding: 12px 0; border-top: 1px solid var(--line); min-height: 54px; display: flex; align-items: center; gap: 12px; }
   .row:first-child { border-top: 0; }
   .row.col { display: block; }
   .row .grow { flex: 1; min-width: 0; }
-  .row .t { font-weight: 560; }
-  .d { color: var(--sub); font-size: .82rem; margin-top: 2px; }
-  .d.warn { color: var(--warn); }
-  .rowhead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-weight: 560; margin-bottom: 2px; }
-  .rowhead output { color: var(--sub); font-variant-numeric: tabular-nums; font-weight: 520; transition: color .15s, transform .15s; }
-  .rowhead output.live { color: var(--ink); }
-  .hint { color: var(--sub); font-size: .88rem; padding: 14px 0; }
-  .foot { color: var(--sub); font-size: .8rem; margin: 10px 18px 0; }
+  .rowhead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-weight: 600; }
+  .rowhead output { font: 600 .9rem/1.2 var(--display); font-variant-numeric: tabular-nums; color: var(--ink); }
   .gap { margin-top: 12px; }
+  .ic { flex: none; width: 36px; height: 36px; border-radius: 18px; display: grid; place-items: center; background: var(--surf2); color: var(--ink); }
+  .ic svg.i { width: 1.1rem; height: 1.1rem; }
 
   /* ---- controls ---- */
-  /* Sliders as on iOS 26: a slim track and a capsule knob that swells
-     while it's held. */
-  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0; background: none; --p: 50%; display: block; touch-action: pan-y; }
-  input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 6px;
-    background: linear-gradient(to right, var(--acc-solid) var(--p), var(--track) var(--p)); }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 40px; margin: 2px 0 0; background: none; --p: 50%; display: block; touch-action: pan-y; }
+  input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 6px; background: linear-gradient(to right, var(--ink) var(--p), var(--track) var(--p)); }
   input[type=range]::-moz-range-track { height: 6px; border-radius: 6px; background: var(--track); }
-  input[type=range]::-moz-range-progress { height: 6px; border-radius: 6px; background: var(--acc-solid); }
-  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 38px; height: 24px; margin-top: -9px; border-radius: 12px;
-    background: #fff; border: 0; box-shadow: 0 0 0 .5px rgba(0,0,0,.06), 0 2px 6px rgba(0,0,0,.22), 0 6px 14px rgba(0,0,0,.14);
-    transition: transform .18s cubic-bezier(.3,1.4,.5,1), background .18s; }
-  input[type=range]::-moz-range-thumb { width: 38px; height: 24px; border-radius: 12px; background: #fff; border: 0; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
-  input[type=range].held::-webkit-slider-thumb { transform: scale(1.32, 1.42); background: rgba(255,255,255,.82);
-    box-shadow: inset 0 0 0 1px rgba(255,255,255,.9), 0 4px 18px rgba(0,0,0,.28); }
-  input[type=range]:disabled { opacity: .38; }
-  /* Switches: the browser's own iOS switch where there is one (it ticks
-     under the finger); otherwise this one. */
-  input[role=switch] { -webkit-appearance: none; appearance: none; flex: none; width: 52px; height: 32px; border-radius: 32px; margin: 0;
+  input[type=range]::-moz-range-progress { height: 6px; border-radius: 6px; background: var(--ink); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -11px; border-radius: 50%; background: #fff; border: 0;
+    box-shadow: 0 2px 8px rgba(0,0,0,.35), 0 0 0 .5px rgba(0,0,0,.1); transition: transform .18s cubic-bezier(.3,1.4,.5,1); }
+  input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+  input[type=range].held::-webkit-slider-thumb { transform: scale(1.18); }
+  input[type=range]:disabled { opacity: .35; }
+  input[role=switch] { -webkit-appearance: none; appearance: none; flex: none; width: 51px; height: 31px; border-radius: 16px; margin: 0;
     background: var(--track); position: relative; transition: background .22s; cursor: pointer; }
-  input[role=switch]::before { content: ""; position: absolute; top: 2px; left: 2px; width: 28px; height: 28px; border-radius: 50%; background: #fff;
-    box-shadow: 0 2px 6px rgba(0,0,0,.26); transition: transform .26s cubic-bezier(.3,1.35,.5,1), width .18s; }
-  input[role=switch]:active::before { width: 34px; }
-  input[role=switch]:checked { background: var(--acc-solid); }
+  input[role=switch]::before { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff;
+    box-shadow: 0 2px 6px rgba(0,0,0,.3); transition: transform .26s cubic-bezier(.3,1.35,.5,1), width .18s; }
+  input[role=switch]:active::before { width: 33px; }
+  input[role=switch]:checked { background: #30d158; }
   input[role=switch]:checked::before { transform: translateX(20px); }
   input[role=switch]:checked:active::before { transform: translateX(14px); }
   input[role=switch]:disabled { opacity: .5; }
-  .nsw input[role=switch] { -webkit-appearance: auto; appearance: auto; width: auto; height: auto; background: none; accent-color: var(--acc-solid); }
+  .nsw input[role=switch] { -webkit-appearance: auto; appearance: auto; width: auto; height: auto; background: none; accent-color: #30d158; }
   .nsw input[role=switch]::before { content: none; }
-  /* Segmented control: a raised capsule glides to the choice. */
-  .seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--well); border-radius: 99px; padding: 3px; margin-top: 8px; }
-  .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); border-radius: 99px;
-    background: var(--seg); box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 2px 8px rgba(0,0,0,.2); transform: translateX(calc(var(--i) * 100%));
-    transition: transform .34s cubic-bezier(.3,1.25,.5,1); }
-  .seg button { position: relative; background: none; border: 0; min-height: 38px; padding: 4px 2px; border-radius: 99px; color: var(--sub);
-    font-size: .85rem; font-weight: 600; transition: color .2s; }
-  .seg button[aria-checked=true] { color: var(--ink); }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 8px 18px; border-radius: 99px;
-    border: 0; background: var(--surface-2); box-shadow: inset 0 1px 0 rgba(255,255,255,.08), inset 0 0 0 1px var(--edge);
-    font-weight: 620; text-decoration: none; color: var(--ink); transition: transform .12s, opacity .12s; }
+  .seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--surf2); border-radius: 22px; padding: 4px; margin-top: 8px; gap: 4px; }
+  .seg::before { content: ""; position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px - (var(--n) - 1) * 4px) / var(--n)); border-radius: 18px;
+    background: #3a3b41; box-shadow: 0 2px 8px rgba(0,0,0,.3); transform: translateX(calc(var(--i) * (100% + 4px))); transition: transform .34s cubic-bezier(.3,1.25,.5,1); }
+  .seg.none::before { opacity: 0; }
+  .seg button { position: relative; background: none; border: 0; min-height: 36px; padding: 4px 2px; border-radius: 18px; color: var(--ink2); font-size: .84rem; font-weight: 500; transition: color .2s; }
+  .seg button[aria-checked=true] { color: var(--ink); font-weight: 600; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 18px; border-radius: 22px; border: 0;
+    background: var(--surf2); font-weight: 600; font-size: .9rem; text-decoration: none; color: var(--ink); transition: transform .12s, opacity .12s; }
   .btn.wide { width: 100%; }
-  /* The one action a screen asks for: tinted and solid. */
-  .btn.primary { background: linear-gradient(var(--acc-solid), color-mix(in srgb, var(--acc-solid) 82%, #000)); color: var(--on-acc);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 6px 18px color-mix(in srgb, var(--acc-solid) 35%, transparent); }
-  .btn.small { min-height: 36px; padding: 4px 14px; font-size: .85rem; }
+  .btn.primary { background: var(--on); color: var(--on-ink); min-height: 52px; border-radius: 26px; font-size: 1rem; }
+  .btn.small { min-height: 36px; padding: 4px 14px; font-size: .84rem; }
   .btn.danger { color: var(--bad); }
-  .btn:active, .tile:active, .seg button:active, .link:active { transform: scale(.97); opacity: .8; }
-  .btn:disabled { opacity: .45; }
-  .link { display: flex; width: 100%; align-items: center; gap: 12px; background: none; border: 0; padding: 0; text-align: left; min-height: 28px; }
-  .link .chev { color: var(--faint); width: 1rem; height: 1rem; }
-  .count { color: var(--sub); font-variant-numeric: tabular-nums; }
+  .btn.armed { color: var(--warn); }
+  .btn:active, .tile:active, .seg button:active, .link:active, .radio:active { transform: scale(.97); opacity: .85; }
+  .btn:disabled { opacity: .4; }
+  .link { display: flex; width: 100%; align-items: center; gap: 12px; background: none; border: 0; padding: 0; text-align: left; min-height: 30px; }
+  .link .chev { color: var(--ink2); width: 1rem; height: 1rem; }
+  .count { color: var(--ink2); font-variant-numeric: tabular-nums; }
+  .minus { flex: none; width: 44px; height: 44px; margin: -6px -10px -6px 0; border: 0; border-radius: 22px; background: none; color: var(--bad); display: grid; place-items: center; }
+  .minus svg.i { stroke-width: 2.6; width: 1.2rem; height: 1.2rem; }
+  .add { color: var(--acc); }
+  .add .ic { background: var(--acc-soft); color: var(--acc); width: 34px; height: 34px; }
+  .reset { font-size: .82rem; font-weight: 600; color: var(--acc); background: none; border: 0; padding: 6px 10px; margin: -6px -10px; border-radius: 99px; min-height: 34px; }
+  .reset.armed { color: var(--warn); }
 
-  /* ---- hero ---- */
-  .hero { padding: 0; overflow: hidden; isolation: isolate; }
-  .pv { position: relative; aspect-ratio: 16 / 10; overflow: hidden; isolation: isolate;
-    background: radial-gradient(70% 90% at 20% 20%, #8b6cff, transparent 60%), radial-gradient(60% 80% at 85% 25%, #22b8d6, transparent 60%),
-      radial-gradient(70% 70% at 70% 95%, #f2552c, transparent 62%), radial-gradient(60% 60% at 10% 100%, #ffc94a, transparent 60%), #2a1f5c; }
-  .pv-bar { position: absolute; inset: 0 0 auto; height: 6%; background: rgba(0,0,0,.22); }
-  .pv-w { position: absolute; border-radius: 3.5%/5.5%; background: #fbfbfd; box-shadow: 0 6px 18px rgba(0,0,0,.35); padding: 4.5% 3.5% 0; }
-  .pv-w::before { content: ""; position: absolute; top: 6%; left: 5%; width: 16%; height: 5%; border-radius: 9px;
-    background: radial-gradient(circle at 14% 50%, #ff5f57 0 13%, transparent 14%), radial-gradient(circle at 50% 50%, #febc2e 0 13%, transparent 14%),
-      radial-gradient(circle at 86% 50%, #28c840 0 13%, transparent 14%); }
-  .pv-w i { display: block; height: 7%; margin-top: 7%; border-radius: 9px; background: #d5d2e2; }
-  .pv-w i:nth-child(2) { width: 70%; } .pv-w i:nth-child(3) { width: 85%; } .pv-w i:nth-child(4) { width: 55%; }
-  .pv-a { left: 5%; top: 13%; width: 42%; height: 52%; background: #1f1b2e; } .pv-a i { background: #6b62a0; } .pv-a i:first-child { background: #a98bff; width: 45%; }
-  .pv-b { right: 5%; top: 18%; width: 36%; height: 44%; } .pv-b i:first-child { background: #22b8d6; width: 60%; }
-  .pv-c { left: 14%; bottom: 9%; width: 30%; height: 30%; background: #fff4dc; } .pv-c i { background: #e8b65a; }
-  .pv-front { left: 30%; top: 26%; width: 44%; height: 56%; box-shadow: 0 14px 34px rgba(0,0,0,.5); }
-  .pv-front i:first-child { background: #17141f; width: 50%; height: 9%; }
-  .pv-over { position: absolute; inset: 0; transition: opacity .3s ease, background-color .2s; }
-  .pv-tex { position: absolute; inset: 0; mix-blend-mode: overlay; }
-  .pv-tex.grain { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 1.5 0 0 0 -.4'/%3E%3C/filter%3E%3Crect width='128' height='128' filter='url(%23n)'/%3E%3C/svg%3E"); mix-blend-mode: normal; }
-  .pv-tex.frost { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.035' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .9 0 0 0 -.12'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23n)'/%3E%3C/svg%3E"), linear-gradient(rgba(255,255,255,.22), rgba(255,255,255,.22)); mix-blend-mode: normal; }
-  .pv-tex.mist { background: radial-gradient(circle at 20% 30%, rgba(255,255,255,.75) 0 1.6%, transparent 1.9%), radial-gradient(circle at 64% 18%, rgba(255,255,255,.6) 0 1.1%, transparent 1.4%),
-    radial-gradient(circle at 82% 62%, rgba(255,255,255,.7) 0 1.8%, transparent 2.1%), radial-gradient(circle at 38% 78%, rgba(255,255,255,.6) 0 1.3%, transparent 1.6%),
-    radial-gradient(circle at 52% 46%, rgba(255,255,255,.5) 0 .9%, transparent 1.2%), rgba(255,255,255,.28); mix-blend-mode: normal; }
-  .tip { margin-top: 12px; box-shadow: var(--card-rim), inset 0 0 0 1px color-mix(in srgb, var(--acc-solid) 55%, transparent), var(--card-shadow); }
-  .hero-row { display: flex; align-items: center; gap: 16px; padding: 16px 18px 18px; }
-  /* The power button: glass while off; tinted, solid and lit while on. */
-  #power { flex: none; width: 68px; height: 68px; border-radius: 50%; border: 0; color: var(--ink); display: grid; place-items: center;
-    background: var(--surface-2); box-shadow: inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px var(--edge), 0 4px 14px rgba(0,0,0,.18);
-    transition: background .3s, box-shadow .3s, transform .16s cubic-bezier(.3,1.4,.5,1); }
-  #power svg { width: 1.8rem; height: 1.8rem; stroke-width: 2.2; }
-  #power[aria-pressed=true] { color: #fff; background: radial-gradient(120% 120% at 30% 20%, color-mix(in srgb, var(--acc-solid) 70%, #fff), var(--acc-solid) 55%, color-mix(in srgb, var(--acc-solid) 75%, #000));
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -2px 6px rgba(0,0,0,.18), 0 0 0 6px color-mix(in srgb, var(--acc-solid) 20%, transparent), 0 10px 28px color-mix(in srgb, var(--acc-solid) 50%, transparent); }
-  #power:active { transform: scale(.92); }
-  .hero-row .t { font-size: 1.2rem; font-weight: 720; letter-spacing: -.015em; }
+  /* ---- the blur's own card ---- */
+  .hero { background: var(--hero); color: #fff; border-radius: 30px; padding: 20px 20px 16px; display: flex; flex-direction: column; gap: 4px; transition: background .3s, box-shadow .3s; }
+  .hero .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; }
+  .hero .state { color: rgba(255,255,255,.72); display: flex; align-items: center; gap: 8px; }
+  .hero .num { display: flex; align-items: baseline; gap: 8px; margin-top: 2px; }
+  .hero .num small { color: rgba(255,255,255,.72); font-size: .82rem; }
+  .hero input[type=range]::-webkit-slider-runnable-track { background: linear-gradient(to right, #fff var(--p), rgba(255,255,255,.2) var(--p)); }
+  .hero .why { color: rgba(255,255,255,.72); font-size: .86rem; margin: 0; }
+  .hero.paused { background: var(--surf); box-shadow: inset 0 0 0 1.5px var(--line); }
+  .hero.off .t-num { color: rgba(255,255,255,.45); }
+  .chip { flex: none; min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid rgba(255,255,255,.24); background: rgba(255,255,255,.12); color: #fff;
+    display: inline-flex; align-items: center; gap: 6px; font-size: .84rem; font-weight: 600; box-shadow: inset 0 1px 0 rgba(255,255,255,.28); }
+  .chip:disabled { opacity: .4; }
+  .chip svg.i { width: 1.05rem; height: 1.05rem; }
+  .badge-pause { width: 26px; height: 26px; border-radius: 13px; background: var(--ink); color: var(--bg); display: grid; place-items: center; }
+  .badge-pause svg.i { width: .8rem; height: .8rem; stroke-width: 3; }
 
   /* ---- tiles ---- */
-  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
-  .tiles.four { grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 6px 0 4px; }
-  .tile { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; text-align: left; min-height: 84px; padding: 14px 16px; border-radius: 24px; border: 0;
-    font-weight: 620; font-size: .94rem; transition: background .25s, box-shadow .25s, transform .12s; }
-  .tile svg.i { color: var(--sub); transition: color .25s; }
-  .tile small { display: block; font-weight: 520; color: var(--sub); font-size: .78rem; margin-top: 1px; }
-  /* On: tinted glass, the accent lit from the top left. */
-  .tiles:not(.four) > .tile[aria-pressed=true] { background: linear-gradient(160deg, color-mix(in srgb, var(--acc-deep) 84%, #fff), color-mix(in srgb, var(--acc-deep) 94%, transparent) 46%, color-mix(in srgb, var(--acc-deep) 88%, #000)); }
-  .tiles:not(.four) > .tile[aria-pressed=true] { color: #fff;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.34), inset 0 0 0 1px color-mix(in srgb, var(--acc-solid) 60%, rgba(255,255,255,.2)), 0 14px 32px color-mix(in srgb, var(--acc-solid) 30%, transparent); }
-  .tile[aria-pressed=true] svg.i { color: #fff; }
-  .tile[aria-pressed=true] small { color: rgba(255,255,255,.9); }
-  .tiles.four .tile { align-items: center; text-align: center; min-height: 52px; padding: 8px 2px; justify-content: center; font-size: .84rem; border-radius: 99px; background: var(--well); box-shadow: none; }
-  .tiles.four .tile[aria-checked=true] { background: var(--acc-solid); color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.28); }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  .tile { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; align-items: flex-start; text-align: left; min-height: 108px; padding: 14px 16px;
+    border-radius: 26px; border: 0; background: var(--surf); color: var(--ink); text-decoration: none; transition: background .25s, color .25s, transform .12s; }
+  .tile .t { font-size: .94rem; }
+  .tile small { display: block; color: var(--ink2); font-size: .8rem; margin-top: 1px; }
+  .tile[aria-pressed=true] { background: var(--on); color: var(--on-ink); }
+  .tile[aria-pressed=true] small { color: var(--on-ink2); }
+  .tile[aria-pressed=true] .ic { background: rgba(14,15,18,.1); color: var(--on-ink); }
+  .tile.wide { grid-column: span 2; min-height: 76px; flex-direction: row; align-items: center; gap: 12px; }
+  .tile.wide .grow { flex: 1; min-width: 0; }
+
+  /* ---- the picture of the Mac's screen ---- */
+  .pv { position: relative; aspect-ratio: 16 / 10; overflow: hidden; isolation: isolate; border-radius: 22px; background: #2b2d33; }
+  .pv-bar { position: absolute; inset: 0 0 auto; height: 6%; background: rgba(0,0,0,.3); }
+  .pv-w { position: absolute; border-radius: 3.5%/5.5%; background: #f3f4f6; box-shadow: 0 6px 18px rgba(0,0,0,.4); padding: 4.5% 3.5% 0; }
+  .pv-w::before { content: ""; position: absolute; top: 6%; left: 5%; width: 16%; height: 5%; border-radius: 9px;
+    background: radial-gradient(circle at 14% 50%, #ff5f57 0 13%, transparent 14%), radial-gradient(circle at 50% 50%, #febc2e 0 13%, transparent 14%), radial-gradient(circle at 86% 50%, #28c840 0 13%, transparent 14%); }
+  .pv-w i { display: block; height: 7%; margin-top: 7%; border-radius: 9px; background: #c9ccd3; }
+  .pv-w i:nth-child(2) { width: 70%; } .pv-w i:nth-child(3) { width: 85%; } .pv-w i:nth-child(4) { width: 55%; }
+  .pv-a { left: 5%; top: 13%; width: 42%; height: 52%; background: #1c1d22; } .pv-a i { background: #4b4f5a; } .pv-a i:first-child { background: #6cb0ff; width: 45%; }
+  .pv-b { right: 5%; top: 18%; width: 36%; height: 44%; } .pv-b i:first-child { background: #30d158; width: 60%; }
+  .pv-c { left: 14%; bottom: 9%; width: 30%; height: 30%; background: #fff1d6; } .pv-c i { background: #e0a93f; }
+  .pv-front { left: 30%; top: 26%; width: 44%; height: 56%; box-shadow: 0 14px 34px rgba(0,0,0,.55); }
+  .pv-front i:first-child { background: #17181c; width: 50%; height: 9%; }
+  .pv-over { position: absolute; inset: 0; transition: opacity .3s ease, background-color .2s; }
+  .pv-tex { position: absolute; inset: 0; }
+  .pv-tex.grain { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 1.5 0 0 0 -.4'/%3E%3C/filter%3E%3Crect width='128' height='128' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  .pv-tex.frost { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.035' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .9 0 0 0 -.12'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23n)'/%3E%3C/svg%3E"); background-color: rgba(255,255,255,.22); }
+  .pv-tex.mist { background: radial-gradient(circle at 20% 30%, rgba(255,255,255,.75) 0 1.6%, transparent 1.9%), radial-gradient(circle at 64% 18%, rgba(255,255,255,.6) 0 1.1%, transparent 1.4%),
+    radial-gradient(circle at 82% 62%, rgba(255,255,255,.7) 0 1.8%, transparent 2.1%), radial-gradient(circle at 38% 78%, rgba(255,255,255,.6) 0 1.3%, transparent 1.6%),
+    radial-gradient(circle at 52% 46%, rgba(255,255,255,.5) 0 .9%, transparent 1.2%), rgba(255,255,255,.28); }
 
   /* ---- swatches ---- */
-  .swatches { display: flex; flex-wrap: wrap; gap: 11px; padding: 8px 0 4px; }
-  .sw { width: 38px; height: 38px; border-radius: 50%; border: 0; padding: 0; position: relative; flex: none; overflow: hidden;
-    box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), inset 0 2px 3px rgba(255,255,255,.18); transition: box-shadow .2s, transform .15s; }
-  .sw[aria-checked=true], .sw[data-on=true] { box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 5px var(--ink); }
-  .sw.custom { background: conic-gradient(#ff453a, #ff9f0a, #ffd60a, #30d158, #22b8d6, #0a84ff, #bf5af2, #ff453a); }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, 44px); justify-content: space-between; gap: 12px 8px; padding: 10px 0 4px; }
+  .sw { width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0; position: relative; flex: none; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); transition: box-shadow .2s; }
+  .sw[aria-checked=true], .sw[data-on=true] { box-shadow: 0 0 0 2.5px var(--surf), 0 0 0 4.5px var(--ink); }
+  .sw.custom { background: var(--surf2); box-shadow: inset 0 0 0 1.5px var(--ink2); display: grid; place-items: center; color: var(--ink2); }
+  .sw.custom svg.i { width: 1.1rem; height: 1.1rem; }
   .sw:focus-within { outline: 3px solid var(--acc); outline-offset: 3px; }
   .sw input { position: absolute; inset: -6px; width: 150%; height: 150%; opacity: 0; cursor: pointer; }
 
   /* ---- lists ---- */
-  .av { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-weight: 700; color: #fff; font-size: .95rem;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.25); }
-  .avs { display: flex; } .avs .av { width: 26px; height: 26px; font-size: .75rem; border-radius: 8px; margin-left: -6px; box-shadow: 0 0 0 2px var(--bg); } .avs .av:first-child { margin-left: 0; }
+  .av { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; font: 700 .95rem/1 var(--display); color: #fff; }
+  .avs { display: flex; } .avs .av { width: 26px; height: 26px; font-size: .72rem; border-radius: 8px; margin-left: -6px; box-shadow: 0 0 0 2px var(--surf); } .avs .av:first-child { margin-left: 0; }
   .keys { display: inline-flex; gap: 4px; align-items: center; }
-  kbd { font: inherit; font-size: .85rem; font-weight: 600; min-width: 1.8rem; height: 1.8rem; padding: 0 6px; display: inline-grid; place-items: center;
-    border-radius: 8px; background: var(--surface-2); box-shadow: inset 0 -1px 0 rgba(0,0,0,.2), inset 0 0 0 1px var(--edge); }
+  kbd { font: 600 .84rem/1 var(--sans); min-width: 1.8rem; height: 1.8rem; padding: 0 6px; display: inline-grid; place-items: center; border-radius: 8px; background: var(--surf2); }
+  .radios { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .radio { border: 0; border-radius: 22px; background: var(--surf); padding: 14px; text-align: left; display: flex; flex-direction: column; gap: 4px; box-shadow: inset 0 0 0 1px var(--line); }
+  .radio[aria-checked=true] { box-shadow: inset 0 0 0 2px var(--ink); }
+  .note { background: var(--surf); border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+  .note .top { display: flex; gap: 12px; align-items: flex-start; }
+  .note p { margin: 0; color: var(--ink2); font-size: .9rem; }
+  .note > .btn { align-self: flex-start; margin-left: 48px; }
+  .note.warn { box-shadow: inset 0 0 0 1.5px var(--warn); }
 
-  /* ---- the floating tab bar ----
-     A glass capsule inset from the screen's edges. A lens of lighter glass
-     slides to the selected tab. */
-  .tabs { position: fixed; z-index: 6; left: 0; right: 0; bottom: var(--tab-gap); pointer-events: none; }
-  /* The bottom edge effect: content fades out under the tab bar (and,
-     in Safari, under Safari's own floating toolbar) instead of peeking
-     out around it. No blur here: one gradient costs nothing to scroll. */
-  .tabs::before { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--tab-gap) + var(--tab-h) + 34px); pointer-events: none;
-    background: linear-gradient(transparent, color-mix(in srgb, var(--bg) 42%, transparent) 50%, color-mix(in srgb, var(--bg) 70%, transparent));
-    -webkit-backdrop-filter: blur(12px) saturate(160%); backdrop-filter: blur(12px) saturate(160%);
-    -webkit-mask-image: linear-gradient(transparent, #000 60%); mask-image: linear-gradient(transparent, #000 60%); }
-  .tabs .wrap { position: relative; pointer-events: auto; max-width: 440px; height: var(--tab-h); border-radius: 99px;
-    display: grid; grid-template-columns: repeat(4, 1fr); padding: 4px; margin: 0 max(var(--pad), calc(50% - 220px)); }
-  .tabs .lens { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 4); border-radius: 99px; background: var(--lens);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.16); transform: translateX(calc(var(--i, 0) * 100%));
-    transition: transform .42s cubic-bezier(.3,1.25,.45,1); }
-  .tabs button { position: relative; background: none; border: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-    color: var(--ink); font-size: .68rem; font-weight: 600; border-radius: 99px; transition: color .25s; }
+  /* ---- the floating bar ---- */
+  .dock { position: fixed; z-index: 6; left: 0; right: 0; bottom: var(--tab-gap); pointer-events: none; }
+  .dock .wrap { display: flex; flex-direction: column; gap: 10px; max-width: 560px; }
+  .dock .wrap > * { pointer-events: auto; }
+  .dock .low { display: flex; gap: 10px; align-items: center; }
+  #front, #lockbar { height: var(--acc-h); border-radius: 28px; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 9px; }
+  #lockbar { padding-left: 16px; }
+  #front .grow, #lockbar .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  #front .t, #lockbar .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #front .d, #lockbar .d { margin: 0; font-size: .74rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ibtn { flex: none; width: 44px; height: 44px; border-radius: 22px; border: 0; background: none; display: grid; place-items: center; color: var(--ink); transition: background .2s; }
+  .ibtn[aria-pressed=true] { background: var(--lens); color: var(--acc); }
+  .ibtn svg.i { width: 1.25rem; height: 1.25rem; }
+  #lockbar .btn.primary { min-height: 44px; border-radius: 22px; padding: 0 18px; font-size: .94rem; }
+  .tabs { position: relative; flex: 1; height: var(--tab-h); border-radius: 31px; display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; padding: 0 4px; }
+  .tabs .lens { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 4); border-radius: 27px; background: var(--lens);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.18); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform .42s cubic-bezier(.3,1.25,.45,1); }
+  .tabs button { position: relative; height: 54px; background: none; border: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    color: #c7c9ce; font-size: .66rem; font-weight: 600; border-radius: 27px; transition: color .25s; }
   .tabs button[aria-current=page] { color: var(--acc); }
-  .tabs button:active svg.i { transform: scale(.9); }
-  .tabs svg.i { width: 1.6rem; height: 1.6rem; transition: transform .15s; }
+  .tabs svg.i { width: 1.4rem; height: 1.4rem; }
+  #power { flex: none; width: var(--tab-h); height: var(--tab-h); border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; color: var(--ink); transition: transform .16s cubic-bezier(.3,1.4,.5,1); }
+  #power i { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: none; box-shadow: inset 0 0 0 2px var(--ink2); color: var(--ink2); transition: background .25s, color .25s, box-shadow .25s; }
+  #power[aria-pressed=true] i { background: var(--on); color: var(--on-ink); box-shadow: none; }
+  #power.paused i { background: none; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+  #power:disabled i { box-shadow: none; color: var(--ink2); opacity: .7; }
+  #power svg.i { width: 1.4rem; height: 1.4rem; stroke-width: 2.4; }
+  #power:active { transform: scale(.92); }
 
-  /* ---- sheets ----
-     Inset glass, with corners that follow the phone's. */
-  /* A light dim: the page stays visible through the sheet's glass. */
-  #scrim { position: fixed; inset: 0; z-index: 8; background: rgba(0,0,0,.3); opacity: 0; transition: opacity .3s; }
-  @media (prefers-color-scheme: light) { #scrim { background: rgba(30,20,70,.16); } }
+  /* ---- sheets ---- */
+  #scrim { position: fixed; inset: 0; z-index: 8; background: rgba(0,0,0,.5); opacity: 0; transition: opacity .3s; }
   #scrim.show { opacity: 1; }
   #sheet { position: fixed; z-index: 9; left: 8px; right: 8px; bottom: max(env(safe-area-inset-bottom, 0px), 8px); margin: 0 auto; max-width: 544px; max-height: 86dvh;
-    display: flex; flex-direction: column; border-radius: 34px; background: var(--glass-strong);
+    display: flex; flex-direction: column; border-radius: 34px; background: rgba(28,29,33,.86);
     transform: translateY(calc(100% + 40px)); transition: transform .42s cubic-bezier(.2,.9,.25,1); }
   #sheet.show { transform: none; }
   #sheet .sheet-head { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 20px 14px 8px 22px; }
   #sheet .sheet-head::before { content: ""; position: absolute; top: 7px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 5px; background: var(--track); }
-  #sheet h2 { font-size: 1.2rem; margin: 0; letter-spacing: -.01em; overflow-wrap: anywhere; }
+  #sheet h2 { font: 600 1.18rem/1.3 var(--display); margin: 0; overflow-wrap: anywhere; }
   #sheet-done { flex: none; width: 40px; height: 40px; padding: 0; min-height: 0; border-radius: 50%; }
   #sheet-done svg.i { width: 1.1rem; height: 1.1rem; stroke-width: 2.3; }
   #sheet-body { overflow-y: auto; padding: 4px 18px 22px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
-  /* Glass doesn't sit on glass: inside a sheet, cards are a tint. */
-  #sheet .card { background: var(--inset); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 1px var(--edge); }
-  #sheet .card::after { display: none; }
-  .field { width: 100%; min-height: 48px; padding: 8px 16px; border-radius: 16px; border: 0; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--edge); font-size: 1rem; }
+  #sheet .card { background: rgba(255,255,255,.06); }
+  .field { width: 100%; min-height: 48px; padding: 8px 16px; border-radius: 16px; border: 0; background: var(--surf2); font-size: 1rem; }
   select.field { -webkit-appearance: none; appearance: none; }
   .mods { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+  .mods .tile { min-height: 64px; align-items: center; justify-content: center; gap: 2px; padding: 8px 4px; background: var(--surf2); }
   .steps { margin: 0; padding: 0; list-style: none; counter-reset: s; }
-  .steps li { counter-increment: s; display: flex; gap: 12px; padding: 11px 0; align-items: flex-start; }
-  .steps li::before { content: counter(s); flex: none; width: 1.75rem; height: 1.75rem; border-radius: 50%; background: var(--acc-solid); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: .85rem;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.3); }
+  .steps li { counter-increment: s; display: flex; gap: 14px; padding: 13px 0; align-items: flex-start; }
+  .steps li::before { content: counter(s); flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: var(--bg); display: grid; place-items: center; font: 600 .82rem/1 var(--display); }
   .steps svg.i { width: 1.1rem; height: 1.1rem; vertical-align: -3px; }
 
   /* ---- toast, spinner, screens ---- */
-  #toast { position: fixed; z-index: 10; left: 50%; bottom: calc(var(--tab-gap) + var(--tab-h) + 12px); transform: translate(-50%, 16px) scale(.96); opacity: 0; pointer-events: none;
-    max-width: min(90vw, 520px); padding: 12px 18px; border-radius: 22px; color: var(--ink); font-weight: 600; font-size: .9rem; background: var(--glass-strong);
-    transition: opacity .25s, transform .3s cubic-bezier(.3,1.3,.5,1); text-align: center; }
+  #toast { position: fixed; z-index: 10; left: 50%; bottom: calc(var(--tab-gap) + var(--tab-h) + var(--acc-h) + 24px); transform: translate(-50%, 16px) scale(.96); opacity: 0; pointer-events: none;
+    max-width: min(90vw, 520px); padding: 12px 18px; border-radius: 22px; font-weight: 600; font-size: .9rem; transition: opacity .25s, transform .3s cubic-bezier(.3,1.3,.5,1); text-align: center; }
   #toast.show { opacity: 1; transform: translate(-50%, 0); }
-  .spin { width: 1.2rem; height: 1.2rem; border-radius: 50%; border: 2.5px solid var(--track); border-top-color: var(--acc); animation: spin .8s linear infinite; display: inline-block; }
+  .spin { width: 1rem; height: 1rem; border-radius: 50%; border: 2px solid var(--track); border-top-color: var(--ink); animation: spin .8s linear infinite; display: inline-block; flex: none; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .screen { min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; padding-top: max(24px, env(safe-area-inset-top)); padding-bottom: max(24px, env(safe-area-inset-bottom)); text-align: center; }
+  .waiting { display: inline-flex; gap: 10px; align-items: center; color: var(--ink2); font-size: .92rem; margin: 0; }
+  .waiting.strong { color: var(--ink); font-weight: 600; }
+  /* Focal's iris, faint behind the screens that stand on their own. */
+  .iris { position: fixed; left: 50%; width: min(118vw, 480px); aspect-ratio: 1; transform: translateX(-50%); z-index: -1; pointer-events: none; }
+  .screen { position: relative; min-height: 100dvh; display: flex; flex-direction: column; padding-top: calc(var(--top) + 24px); padding-bottom: max(28px, env(safe-area-inset-bottom)); }
   @media (display-mode: standalone) { .screen { min-height: 100lvh; } }
-  .screen h1 { font-size: 1.95rem; margin: 20px 0 8px; }
-  .screen p { color: var(--sub); margin: 0 auto 18px; max-width: 30ch; }
-  .screen .card { text-align: left; margin-top: 8px; }
-  .screen p.again { max-width: 34ch; font-size: .88rem; margin: 20px auto 12px; }
-  .logo { width: 88px; height: 88px; border-radius: 24px; margin: 0 auto; display: block; box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 14px 40px color-mix(in srgb, var(--tint) 40%, rgba(0,0,0,.5)); }
-  .code { font-size: 3.4rem; font-weight: 800; letter-spacing: .16em; font-variant-numeric: tabular-nums; margin: 6px auto 2px; padding: 10px 22px 10px calc(22px + .16em); border-radius: 26px; }
-  .waiting { display: inline-flex; gap: 10px; align-items: center; color: var(--sub); font-size: .92rem; }
+  .screen.center { justify-content: center; align-items: center; text-align: center; gap: 18px; }
+  .screen p { color: var(--ink2); margin: 0; }
+  .screen .lede { margin-top: 8px; }
+  .screen .foot { margin: 12px 4px 0; }
+  .mark { width: 88px; height: 88px; display: block; }
+  .wordmark { font: 600 2.1rem/1 var(--display); letter-spacing: -.03em; }
+  .digits { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 0 auto; width: 100%; max-width: 380px; }
+  .digits span { height: 96px; border-radius: 24px; display: grid; place-items: center; font: 400 3rem/1 var(--display); font-variant-numeric: tabular-nums; }
+  .shield { display: flex; gap: 12px; align-items: flex-start; background: var(--surf); border-radius: 22px; padding: 16px; text-align: left; }
+  .shield p { font-size: .86rem; }
 
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
-<div id="ambient" aria-hidden="true"></div>
 <div class="sr" id="live" aria-live="polite"></div>
 
+<!-- Focal's iris: the mark, and the faint rings behind the screens that stand alone. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 104 104"><rect width="104" height="104" rx="28" fill="#f3f4f6"/><circle cx="52" cy="52" r="32" fill="none" stroke="#000" stroke-opacity=".28" stroke-width="2.5"/><circle cx="52" cy="52" r="21" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="2.5"/><circle cx="52" cy="52" r="10" fill="#000"/><circle cx="52" cy="52" r="4" fill="#f3f4f6"/></symbol>
+  <symbol id="rings" viewBox="0 0 400 400"><g fill="none" stroke="rgba(255,255,255,.08)"><circle cx="200" cy="200" r="196" stroke-width="1.5"/><circle cx="200" cy="200" r="160" stroke-width="2"/><circle cx="200" cy="200" r="124" stroke-width="2.5"/><circle cx="200" cy="200" r="88" stroke-width="3"/><circle cx="200" cy="200" r="54" stroke-width="3.5"/></g></symbol>
+</svg>
+
 <!-- First load, before the Mac has answered. -->
-<main class="screen wrap" id="s-loading">
-  <img class="logo" src="/icon.png" alt="">
-  <h1>Focal</h1>
-  <p class="waiting" style="margin:0 auto"><span class="spin" aria-hidden="true"></span> <span data-win="Connecting to your PC…">Connecting to your Mac…</span></p>
+<main class="screen wrap" id="s-loading" style="align-items:center;text-align:center">
+  <svg class="iris" style="top:calc(50% - min(59vw, 240px) - 40px)" aria-hidden="true"><use href="#rings"/></svg>
+  <div style="flex:1"></div>
+  <svg class="mark" role="img" aria-label="Focal"><use href="#mark"/></svg>
+  <span class="wordmark" aria-hidden="true" style="margin-top:18px">Focal</span>
+  <p class="waiting strong" role="status" style="margin-top:34px"><span class="spin" aria-hidden="true"></span><span data-win="Connecting to your PC…">Connecting to your Mac…</span></p>
+  <div style="flex:1"></div>
+  <p class="foot" style="margin:0 0 8px">Straight to your <span data-win="PC">Mac</span> over Wi-Fi, encrypted</p>
 </main>
 
 <!-- Not paired. -->
 <main class="screen wrap" id="s-welcome" hidden>
-  <img class="logo" src="/icon.png" alt="">
+  <svg class="iris" style="top:calc(var(--top) - 70px);width:min(80vw,320px)" aria-hidden="true"><use href="#rings"/></svg>
+  <div style="height:min(32vw,150px)"></div>
   <h1 data-win="Pair with your PC">Pair with your Mac</h1>
-  <p id="welcome-why">Control Focal's blur from this phone, on your own network.</p>
-  <div class="card">
+  <p class="lede" id="welcome-why">Control Focal's blur from this phone, on your own Wi-Fi.</p>
+  <div class="card" style="margin-top:22px">
     <ol class="steps">
       <li><span data-win="On your PC, click Focal's icon in the taskbar's notification area and choose <strong>Settings…</strong>">On your Mac, click Focal's iris in the menu bar and open <strong>More settings</strong>.</span></li>
       <li><span>In <strong>Phone</strong>, turn on <strong>Control from your phone</strong> and choose <strong>Pair a phone…</strong></span></li>
-      <li><span>Scan the code with this phone's camera.</span></li>
+      <li><span>Point this phone's camera at the code on your <span data-win="PC">Mac</span>.</span></li>
     </ol>
   </div>
-  <p class="again">Paired this phone already? Open Focal where it's working, such as Safari, then come back here. This page pairs itself.</p>
-  <button type="button" class="btn" id="welcome-retry" style="align-self:center">Try again</button>
+  <p class="foot">Code opens nothing? Under the code on your <span data-win="PC">Mac</span>, choose <strong>Use Address</strong> and scan again.</p>
+  <p class="foot">Paired this phone already? Open Focal where it's working, such as Safari, then come back here. This page pairs itself.</p>
+  <div style="flex:1;min-height:28px"></div>
+  <button type="button" class="btn primary wide" id="welcome-retry">Try Again</button>
 </main>
 
 <!-- Waiting for Allow on the Mac. -->
 <main class="screen wrap" id="s-pairing" hidden>
-  <img class="logo" src="/icon.png" alt="">
-  <h1>Almost there</h1>
-  <p data-win="Check that your PC shows this code, then click <strong>Allow</strong> there.">Check that your Mac shows this code, then click <strong>Allow</strong> there.</p>
-  <div class="code glass" id="pair-code" role="img"></div>
-  <p class="waiting" style="margin:14px auto 0"><span class="spin" aria-hidden="true"></span> <span data-win="Waiting for your PC…">Waiting for your Mac…</span></p>
+  <svg class="iris" style="top:calc(var(--top) + 100px)" aria-hidden="true"><use href="#rings"/></svg>
+  <h1>Check the code</h1>
+  <p class="lede" data-win="Your PC shows four digits. If they match these, click <strong>Allow</strong> there.">Your Mac shows four digits. If they match these, click <strong>Allow</strong> there.</p>
+  <div style="flex:1;min-height:40px;max-height:120px"></div>
+  <div class="digits" id="pair-code" role="img"></div>
+  <p class="waiting strong" role="status" style="margin:28px auto 0"><span class="spin" aria-hidden="true"></span><span data-win="Waiting for your PC…">Waiting for your Mac…</span></p>
+  <div style="flex:1;min-height:40px"></div>
+  <div class="shield"><span class="ic" aria-hidden="true" id="pair-shield"></span><p data-win="Different digits on the PC? Click <strong>Deny</strong> there. Someone else may be trying to pair.">Different digits on the Mac? Click <strong>Deny</strong> there. Someone else may be trying to pair.</p></div>
+</main>
+
+<!-- A guest lock is on: a phone can't change anything until the owner unlocks at the Mac. -->
+<main class="screen wrap" id="s-locked" hidden>
+  <svg class="iris" style="top:calc(50% - min(59vw, 240px) - 60px)" aria-hidden="true"><use href="#rings"/></svg>
+  <div style="flex:1"></div>
+  <div role="status" style="display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;padding:0 16px">
+    <span id="locked-icon" style="width:64px;height:64px;border-radius:32px;background:var(--ink);color:var(--bg);display:grid;place-items:center" aria-hidden="true"></span>
+    <h1 style="font-size:1.53rem" data-win="Locked on your PC">Locked on your Mac</h1>
+    <p data-win="Someone is using a locked window. Unlock it at the PC.">Someone is using a locked window. Unlock it at the Mac with Touch ID or your password.</p>
+    <p class="waiting"><span class="spin" aria-hidden="true"></span>Back here when the lock ends</p>
+  </div>
+  <div style="flex:1"></div>
+  <div class="shield"><span class="ic" aria-hidden="true" id="locked-shield"></span><p>While the lock is on, paired phones can't change anything, so the lock stays in your hands.</p></div>
 </main>
 
 <div id="app" hidden>
-  <header class="bar"><div class="wrap">
-    <span id="bar-title" aria-hidden="true"></span>
-    <button type="button" class="pill glass" id="pill"><span class="mac" aria-hidden="true"><span class="dot"></span></span><span id="mac-name" data-win="Your PC">Your Mac</span></button>
-  </div></header>
+  <div class="bar" aria-hidden="true"><span id="bar-title"></span></div>
 
   <main class="wrap">
-    <h1 id="title" tabindex="-1"><span id="title-text">Focal</span></h1>
-    <div id="banner" role="alert" hidden><span class="spin" aria-hidden="true"></span><span id="banner-text"></span></div>
+    <header class="head">
+      <div class="headrow">
+        <button type="button" class="round glass" id="back" aria-label="Back to Focus" hidden></button>
+        <p class="eye" id="status" hidden><span class="dot" aria-hidden="true"></span><span class="word">Connected</span><span aria-hidden="true">·</span><span id="mac-name" data-win="Your PC">Your Mac</span></p>
+        <button type="button" class="round glass" id="me" aria-label="This phone"></button>
+      </div>
+      <h1 id="title" tabindex="-1"><span id="title-text">Focus</span></h1>
+    </header>
+    <div id="banner" role="alert" hidden>
+      <div class="top"><span class="ic" aria-hidden="true" id="banner-icon" style="background:var(--ink);color:var(--bg)"></span>
+        <div><div class="t-title" data-win="Can't reach your PC">Can't reach your Mac</div><div class="d" id="banner-text" style="font-size:.94rem"></div></div></div>
+      <div class="bot"><p class="waiting" style="font-size:.84rem"><span class="spin" aria-hidden="true"></span>Trying again…</p><button type="button" class="btn small" id="banner-retry">Try Now</button></div>
+    </div>
     <section class="view" id="v-focus"></section>
     <section class="view" id="v-look" hidden></section>
     <section class="view" id="v-apps" hidden></section>
     <section class="view" id="v-settings" hidden></section>
+    <section class="view" id="v-lock" hidden></section>
   </main>
 
-  <nav class="tabs" aria-label="Sections"><div class="wrap glass" id="tabs"><span class="lens" aria-hidden="true"></span></div></nav>
+  <div class="edge" aria-hidden="true"></div>
+  <div class="dock"><div class="wrap">
+    <div class="glass" id="front" role="region" aria-label="In front on your Mac" hidden></div>
+    <div class="glass" id="lockbar" role="region" aria-label="Lock" hidden></div>
+    <div class="low">
+      <nav class="tabs glass" aria-label="Sections" id="tabs"><span class="lens" aria-hidden="true"></span></nav>
+      <button type="button" class="glass" id="power" aria-label="Blur"><i aria-hidden="true"></i></button>
+    </div>
+  </div></div>
 </div>
 
 <div id="scrim" hidden></div>
@@ -605,6 +599,18 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   mac: '<rect x="4" y="5" width="16" height="11" rx="1.8"/><path d="M2.5 19h19"/>',
+  phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.8"/><path d="M10.5 18.5h3"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.4"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/>',
+  shield: '<path d="M12 3l7 2.8v5.4c0 4.5-3 8-7 9.8-4-1.8-7-5.3-7-9.8V5.8z"/><path d="M9 12l2.2 2.2L15.2 10"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  pause: '<path d="M9 6.5v11M15 6.5v11"/>',
+  pin: '<path d="M9 3.5h6l-1 6 3.5 3.5v1.5h-11V13L10 9.5z"/><path d="M12 14.5v6"/>',
+  ignore: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
+  minus: '<path d="M6 12h12"/>',
+  grain: '<circle cx="7" cy="7" r="1.2"/><circle cx="12" cy="9" r="1.2"/><circle cx="17" cy="6.5" r="1.2"/><circle cx="8.5" cy="13" r="1.2"/><circle cx="15" cy="13.5" r="1.2"/><circle cx="6.5" cy="18" r="1.2"/><circle cx="12" cy="17.5" r="1.2"/><circle cx="17.5" cy="18" r="1.2"/>',
+  tint: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17" fill="currentColor" fill-opacity=".35" stroke="none"/>',
+  groups: '<rect x="3.5" y="5" width="8" height="8" rx="2"/><rect x="12.5" y="11" width="8" height="8" rx="2"/>',
+  wifioff: '<path d="M3 8.5a14 14 0 0 1 5-2.6M12 5.5a14 14 0 0 1 9 3M6 12.2a9 9 0 0 1 3.4-1.8M15.5 10.8A9 9 0 0 1 18 12.2M9.2 15.6a4.5 4.5 0 0 1 5.6 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/><path d="M4 4l16 16"/>',
 };
 function icon(name) {
   const s = h("span", { "aria-hidden": "true", style: "display:contents" });
@@ -705,6 +711,7 @@ async function call(op, attempt = 0, quiet = false) {
     case "replay": if (attempt < 2) return call(op, attempt + 1, quiet); break;
     case "busy": if (attempt < 4) { await sleep(200); return call(op, attempt + 1, quiet); } break;
     case "off": setOnline(false, `Control from your phone is turned off in Focal's settings on your ${PC}.`); return null;
+    case "locked": setOnline(true); showLocked(); return null;
     case "unknown": if (quiet) return "unpaired"; lost(j.message); return null;
     case "denied": if (quiet) return "unpaired"; unpair(j.message); return null;
   }
@@ -718,13 +725,16 @@ function setOnline(now, why) {
   online = now;
   $("app").classList.toggle("offline", !now);
   $("banner").hidden = now;
-  if (!now) { $("banner-text").textContent = why; paintPill(); }
+  if (!now) $("banner-text").textContent = why;
+  paintStatus();
+  paintChrome();
   if (!now && !S) { $("s-loading").hidden = true; $("app").hidden = false; }
 }
 
 /* What the Mac says wins, except for changes still on their way to it. */
 function applyState(state) {
   S = state;
+  locked = false;
   for (const { op } of queue.values()) if (op.op === "set") setLocal(op.path, op.value);
   if ($("app").hidden) showApp();
   render();
@@ -765,8 +775,8 @@ function readAddress() {
   for (const part of h.split("&")) {
     const [k, v = ""] = part.split("=");
     if ((k === "p" || k === "i") && /^[0-9a-f]{64}$/.test(v)) { a.secret = v; a.kind = k; }
-    else if (k === "t" && TABS.some(t => t[0] === v)) a.tab = v;
-    else if (!v && TABS.some(t => t[0] === k)) a.tab = k;
+    else if (k === "t" && VIEWS.some(t => t[0] === v)) a.tab = v;
+    else if (!v && VIEWS.some(t => t[0] === k)) a.tab = k;
   }
   return a;
 }
@@ -792,10 +802,20 @@ function deviceName() {
   return /iPhone/.test(ua) ? "iPhone" : isIOS ? "iPad" : /Android/.test(ua) ? "Android phone" : "Phone";
 }
 function screen(id) {
-  for (const s of ["s-loading", "s-welcome", "s-pairing"]) $(s).hidden = s !== id;
+  for (const s of ["s-loading", "s-welcome", "s-pairing", "s-locked"]) $(s).hidden = s !== id;
   $("app").hidden = id != null;
 }
 function showApp() { screen(null); }
+/* A guest lock is on at the Mac (ADR-038): paired phones are shut out
+   until the owner unlocks there. The page keeps asking, and comes back by
+   itself when an answer gets through. */
+let locked = false;
+function showLocked() {
+  if (!locked) say(`Locked on your ${PC}. Unlock it at the ${PC}.`);
+  locked = true;
+  closeSheet();
+  screen("s-locked");
+}
 
 const DEAD_INVITE = `That link to Focal has been used already or has run out. On your ${PC}, open Focal's ${WIN ? "Settings" : "More settings"} › Phone, choose Pair a phone… and scan the code.`;
 const HOME_UNPAIRED = "This Home Screen app isn't paired yet. Open Focal in Safari on this phone, then come straight back here: it pairs itself.";
@@ -860,7 +880,7 @@ function lost(why) {
   linkOrWelcome(why);
 }
 function showCode(code) {
-  $("pair-code").textContent = code;
+  $("pair-code").replaceChildren(...code.split("").map(d => h("span", { class: "glass", "aria-hidden": "true" }, d)));
   $("pair-code").setAttribute("aria-label", "Code " + code.split("").join(" "));
   screen("s-pairing");
 }
@@ -876,7 +896,7 @@ async function waitForAllow() {
   start();
 }
 function welcome(why) {
-  $("welcome-why").textContent = why || "Control Focal's blur from this phone, on your own network.";
+  $("welcome-why").textContent = why || "Control Focal's blur from this phone, on your own Wi-Fi.";
   screen("s-welcome");
 }
 function forgetLocally() {
@@ -891,7 +911,7 @@ function unpair(why) {
   welcome(why);
 }
 function start() {
-  screen(S ? null : "s-loading");
+  screen(locked ? "s-locked" : S ? null : "s-loading");
   poll();
   refreshInvite(true);
 }
@@ -906,7 +926,7 @@ async function boot() {
   if (device && device.code) return waitForAllow();
   if (device && !a.secret) return start();
   if (device) {
-    screen(S ? null : "s-loading");
+    screen(locked ? "s-locked" : S ? null : "s-loading");
     const r = await call({ op: "status" }, 0, true);
     if (r === "pending") return waitForAllow();
     if (r !== "unpaired") {
@@ -937,8 +957,6 @@ const bind = fn => binders.push(fn);
 let uid = 0;
 const held = new WeakSet();  // sliders under a finger: don't move them
 const P = path => ({ get: () => get(path), set: v => change(path, v), slot: path });
-/* A switch backed by one of two values. */
-const PB = (path, on, off) => ({ get: () => get(path) === on, set: v => change(path, v ? on : off), slot: path });
 
 function slider(label, ctl, o = {}) {
   const { min = 0, max = 100, fmt = pct } = o;
@@ -950,8 +968,8 @@ function slider(label, ctl, o = {}) {
     out.textContent = (o.show || fmt)(v);
     input.setAttribute("aria-valuetext", spoken(fmt(v)));
   };
-  const hold = () => { held.add(input); input.classList.add("held"); out.classList.add("live"); };
-  const drop = () => { held.delete(input); input.classList.remove("held"); out.classList.remove("live"); };
+  const hold = () => { held.add(input); input.classList.add("held"); };
+  const drop = () => { held.delete(input); input.classList.remove("held"); };
   input.addEventListener("pointerdown", hold);
   input.addEventListener("pointerup", drop);
   input.addEventListener("pointercancel", drop);
@@ -960,7 +978,7 @@ function slider(label, ctl, o = {}) {
   bind(() => {
     const v = ctl.get();
     input.disabled = !!(o.disabled && o.disabled());
-    if (o.warn) out.classList.toggle("warn", o.warn(v)), out.style.color = o.warn(v) ? "var(--warn)" : "";
+    if (o.warn) out.classList.toggle("warn", o.warn(v));
     if (held.has(input) || queue.has(ctl.slot)) return;
     if (+input.value !== v) input.value = v;
     paint(v);
@@ -983,7 +1001,7 @@ function toggle(label, ctl, detail, o = {}) {
 }
 
 /* A choice of a few, as a segmented control (a radio group). */
-function segments(label, ctl, choices, detail) {
+function segments(label, ctl, choices, detail, aria) {
   const id = "c" + uid++;
   const group = h("div", { class: "seg", role: "radiogroup", "aria-labelledby": id, style: `--n:${choices.length};--i:0` });
   const pick = i => { ctl.set(choices[i][0]); };
@@ -1001,16 +1019,17 @@ function segments(label, ctl, choices, detail) {
   });
   const d = detail ? h("div", { class: "d" }) : null;
   bind(() => {
-    const at = Math.max(0, choices.findIndex(c => c[0] === ctl.get()));
+    const found = choices.findIndex(c => c[0] === ctl.get()), at = Math.max(0, found);
     group.style.setProperty("--i", at);
-    [...group.children].forEach((b, i) => { b.setAttribute("aria-checked", String(i === at)); b.tabIndex = i === at ? 0 : -1; });
+    group.classList.toggle("none", found < 0);
+    [...group.children].forEach((b, i) => { b.setAttribute("aria-checked", String(i === found)); b.tabIndex = i === at ? 0 : -1; });
     if (d) { const t = detail(); d.textContent = t.text || t; d.classList.toggle("warn", !!t.warn); }
   });
-  return h("div", { class: "row col" }, h("div", { class: "t", id }, label), group, d);
+  return h("div", { class: "row col" }, label ? h("div", { class: "t", id }, label) : h("span", { id, class: "sr" }, aria), group, d);
 }
 
 function card(title, rows, o = {}) {
-  const head = h("h2", { class: "label" }, h("span", {}, title));
+  const head = h("h2", { class: "t-head" }, h("span", {}, title));
   if (o.reset != null) head.append(resetButton(title, o.reset));
   if (o.id) head.id = o.id;
   const both = document.createDocumentFragment();
@@ -1032,16 +1051,16 @@ function twoTap(button, label, armed, action) {
   return button;
 }
 function resetButton(title, cardNo) {
-  const b = h("button", { type: "button", "aria-label": "Reset " + title.toLowerCase() });
+  const b = h("button", { type: "button", class: "reset", "aria-label": "Reset " + title.toLowerCase() });
   return twoTap(b, "Reset", "Tap again to reset", () => { push({ op: "reset", card: cardNo }); say(cap(title.toLowerCase()) + " reset to defaults"); });
 }
 function avatar(id, name) {
   let hash = 0;
-  for (const c of id) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
+  for (const c of String(id)) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
   // The first letter or digit: some apps' names start with an invisible
   // direction mark (WhatsApp's does).
   const first = (String(name || "").match(/[\p{L}\p{N}]/u) || ["?"])[0];
-  return h("span", { class: "av", "aria-hidden": "true", style: `background:hsl(${hash % 360} 52% 46%)` }, first.toUpperCase());
+  return h("span", { class: "av", "aria-hidden": "true", style: `background:hsl(${hash % 360} 52% 40%)` }, first.toUpperCase());
 }
 function appName(id) {
   const m = S.mac;
@@ -1066,13 +1085,22 @@ function refocus(container, f) {
   const again = (f && container.querySelector(`[data-f="${f}"]`)) || [...container.querySelectorAll("button")].pop();
   if (again) again.focus({ preventScroll: true });
 }
-function linkRow(label, right, action) {
-  return h("div", { class: "row" }, h("button", { type: "button", class: "link", onclick: action }, h("span", { class: "grow t" }, label), right, icon("chev")));
+function linkRow(label, right, action, ic) {
+  return h("div", { class: "row" }, h("button", { type: "button", class: "link", onclick: action },
+    ic ? h("span", { class: "ic", "aria-hidden": "true" }, icon(ic)) : null, h("span", { class: "grow t" }, label), right, icon("chev")));
 }
+/* A row that adds something: a tinted plus and the action's name. */
+function addRow(label, action, f) {
+  return h("div", { class: "row" }, h("button", { type: "button", class: "link add", "data-f": f || "add", onclick: action },
+    h("span", { class: "ic", "aria-hidden": "true" }, icon("plus")), h("span", { class: "grow t" }, label)));
+}
+/* A red minus that takes a row out. */
+const minus = (label, action) => h("button", { type: "button", class: "minus", "aria-label": label, onclick: action }, icon("minus"));
 
 /* ---- the picture of the Mac's screen ---- */
 const TINTS = { blue: "#0a84ff", purple: "#bf5af2", pink: "#ff375f", red: "#ff453a", orange: "#ff9f0a", yellow: "#ffd60a", green: "#30d158", graphite: "#8e8e93", black: "#000000" };
 const tintHex = t => t === "accent" ? S.mac.accent || "#0a84ff" : TINTS[t] || t;
+const tintName = t => t === "accent" ? "Accent" : TINTS[t] ? cap(t) : "Custom";
 function paintPreview(over, tex) {
   const e = S.settings.effect, g = S.settings.gradient, on = S.status.state === "on";
   const blur = e.blur_free || S.status.blur_unavailable ? 0 : e.blur / 100 * 9;
@@ -1095,86 +1123,130 @@ function paintPreview(over, tex) {
   tex.className = "pv-tex " + e.texture;
   tex.style.opacity = e.texture === "none" ? 0 : e.texture_strength / 100 * (e.texture === "grain" ? .7 : .85);
 }
-
-/* ---- Focus ---- */
-function buildFocus(v) {
+function preview() {
   const over = h("div", { class: "pv-over" }), tex = h("div", { class: "pv-tex" });
   over.append(tex);
   const win = cls => h("div", { class: "pv-w " + cls }, h("i"), h("i"), h("i"), h("i"));
-  const pv = h("div", { class: "pv", "aria-hidden": "true" }, h("div", { class: "pv-bar" }), win("pv-a"), win("pv-b"), win("pv-c"), over, win("pv-front"));
-  const power = h("button", { id: "power", type: "button", "aria-label": "Blur", onclick: () => {
-    S.status.enabled = !S.status.enabled;
-    S.status.state = S.status.enabled ? "on" : "off";
-    render();
-    cmd("toggle", "power");
-  } }, icon("power"));
-  const title = h("div", { class: "t" }), sub = h("div", { class: "d" });
+  bind(() => paintPreview(over, tex));
+  return h("div", { class: "pv", role: "img", "aria-label": `A picture of how the blur looks on your ${PC}` }, h("div", { class: "pv-bar" }), win("pv-a"), win("pv-b"), win("pv-c"), over, win("pv-front"));
+}
+
+/* ---- the state in words ---- */
+/* Why the blur is paused, in a sentence, from the Mac's one-line
+   description ("Paused: Mission Control is open"). */
+function pausedWhy(st) {
+  const why = String(st.description || "").replace(/^Paused:\s*/, "");
+  const f = st.frontmost && st.frontmost.name;
+  if (/Mission Control/i.test(why)) return `Mission Control is open on your ${PC}. The blur comes back when it closes.`;
+  if (/dragging a file/i.test(why)) return `You're dragging a file on your ${PC}. The blur comes back when you drop it.`;
+  if (/desktop/i.test(why)) return `Your ${PC} is showing the desktop. The blur comes back when you pick a window.`;
+  if (/is ignored/i.test(why)) return `${f || "The app in front"} is ignored, so the blur is off while it's in front.`;
+  if (/has no window/i.test(why)) return `${f || "The app in front"} has no window open. The blur comes back when it has one.`;
+  if (/asleep/i.test(why)) return `Your ${PC} is asleep.`;
+  return why ? cap(why) + ". The blur comes back by itself." : "The blur comes back by itself.";
+}
+
+/* ---- Focus ---- */
+function buildFocus(v) {
+  // The blur's own card: its state, its strength, and why.
+  const stateWord = h("span", { class: "eye" }), stateBadge = h("span", { class: "badge-pause", "aria-hidden": "true" }, icon("pause"));
+  const peek = h("button", { type: "button", class: "chip", onclick: () => {
+    if (!S.status.enabled) return toast("The blur is off, so there's nothing to peek behind.");
+    cmd("peek/5");
+  } }, icon("eye"), "Peek");
+  const offInstead = h("button", { type: "button", class: "chip", onclick: () => { S.status.enabled = false; S.status.state = "off"; render(); cmd("off", "power"); } }, "Turn Off Instead");
+  const num = h("span", { class: "t-num" }), numLabel = h("small", {}, "strength");
+  const why = h("p", { class: "why", role: "status" });
+  const id = "c" + uid++;
+  const range = h("input", { type: "range", id, min: 0, max: 100, step: 1, "aria-label": "Blur strength" });
+  const paintRange = val => { range.style.setProperty("--p", val + "%"); range.setAttribute("aria-valuetext", val + " percent"); num.textContent = val; };
+  range.addEventListener("pointerdown", () => { held.add(range); range.classList.add("held"); });
+  for (const ev of ["pointerup", "pointercancel", "blur"]) range.addEventListener(ev, () => { held.delete(range); range.classList.remove("held"); });
+  range.addEventListener("input", () => { paintRange(+range.value); change("effect.blur", +range.value); });
+  const heroCard = h("section", { class: "hero", "aria-label": "Blur" },
+    h("div", { class: "top" }, h("span", { class: "state" }, stateBadge, stateWord), peek, offInstead),
+    h("div", { class: "num" }, num, numLabel), range, why);
   bind(() => {
-    paintPreview(over, tex);
-    const st = S.status;
-    power.setAttribute("aria-pressed", String(st.enabled));
-    title.textContent = st.enabled ? "The blur is on" : "The blur is off";
-    sub.textContent = st.state === "paused" ? st.description : st.state === "peeking" ? "Peeking behind it" : st.enabled ? "Tap to turn it off" : "Tap to turn it on";
+    const st = S.status, e = S.settings.effect;
+    const paused = st.state === "paused", off = !st.enabled, noBlur = st.blur_unavailable || e.blur_free;
+    heroCard.classList.toggle("paused", paused);
+    heroCard.classList.toggle("off", off);
+    heroCard.style.color = paused ? "var(--ink)" : "";
+    stateBadge.hidden = !paused;
+    stateWord.textContent = off ? "Blur is off" : paused ? "Paused" : st.state === "peeking" ? "Peeking" : "Blur is on";
+    stateWord.style.color = paused ? "var(--ink)" : "";
+    peek.hidden = paused;
+    peek.disabled = off;
+    offInstead.hidden = !paused;
+    range.disabled = !!st.blur_unavailable;
+    numLabel.textContent = noBlur ? "strength · blur-free" : "strength";
+    why.style.color = paused ? "var(--ink2)" : "";
+    const f = st.frontmost && st.frontmost.name;
+    why.textContent = off ? `Turn it on with the power button below.`
+      : paused ? pausedWhy(st)
+      : st.state === "peeking" ? st.description
+      : st.blur_unavailable ? st.description
+      : f ? `Everything but ${f} is blurred` : st.description;
+    if (held.has(range) || queue.has("effect.blur")) return;
+    if (+range.value !== e.blur) range.value = e.blur;
+    paintRange(e.blur);
   });
-  v.append(h("div", { class: "card hero" }, pv, h("div", { class: "hero-row" }, power, h("div", { class: "grow" }, title, sub))));
+  v.append(heroCard);
 
   // Once, in a browser: keep Focal on the Home Screen, where it stays paired.
   if (!standalone && !localStorage.getItem(TIP)) {
-    const tip = h("div", { class: "card tip", role: "region", "aria-label": "Tip" },
-      h("div", { class: "row" }, h("div", { class: "grow" }, h("div", { class: "t" }, "Keep Focal one tap away"),
-        h("div", { class: "d" }, "Add it to your Home Screen. It opens like an app and stays paired."))),
-      h("div", { class: "row", style: "gap:10px" },
-        h("button", { type: "button", class: "btn primary grow", onclick: () => { tip.remove(); homeSheet(); } }, "Add to Home Screen"),
-        h("button", { type: "button", class: "btn", onclick: () => { localStorage.setItem(TIP, "1"); tip.remove(); say("Tip dismissed"); } }, "Not now")));
+    const tip = h("div", { class: "note", role: "region", "aria-label": "Tip" },
+      h("div", { class: "top" }, h("span", { class: "ic", "aria-hidden": "true" }, icon("phone")),
+        h("div", {}, h("div", { class: "t" }, "Keep Focal one tap away"), h("p", {}, "Add it to your Home Screen. It opens like an app and stays paired."))),
+      h("div", { style: "display:flex;gap:8px;padding-left:48px;flex-wrap:wrap" },
+        h("button", { type: "button", class: "btn small", style: "background:var(--on);color:var(--on-ink)", onclick: () => { tip.remove(); homeSheet(); } }, "Add to Home Screen"),
+        h("button", { type: "button", class: "btn small", onclick: () => { localStorage.setItem(TIP, "1"); tip.remove(); say("Tip dismissed"); } }, "Not Now")));
     v.append(tip);
   }
 
-  const noBlur = () => S.status.blur_unavailable;
-  v.append(h("div", { class: "card gap" },
-    slider("Blur", P("effect.blur"), { disabled: noBlur }),
-    slider("Tint", P("effect.tint_opacity"))));
-
-  // Texture: four tiles and a strength.
-  const texLabel = "c" + uid++;
-  const tiles = h("div", { class: "tiles four", role: "radiogroup", "aria-labelledby": texLabel });
-  for (const t of ["none", "grain", "frost", "mist"]) {
-    tiles.append(h("button", { type: "button", class: "tile", role: "radio", "data-v": t, onclick: () => change("effect.texture", t) }, cap(t)));
-  }
-  bind(() => { for (const b of tiles.children) b.setAttribute("aria-checked", String(b.dataset.v === get("effect.texture"))); });
-  v.append(h("h2", { class: "label", id: texLabel }, "Texture"), h("div", { class: "card" }, h("div", { class: "row col" }, tiles),
-    slider("Strength", P("effect.texture_strength"), { disabled: () => get("effect.texture") === "none" })));
-
-  // Quick switches, as on the Mac's quick panel.
-  const tile = (name, ic, pressed, detail, action) => {
+  // Tiles: quick switches, as on the Mac's quick panel, and ways in.
+  const tile = (name, ic, pressed, detail, action, o = {}) => {
     const d = h("small");
-    const b = h("button", { type: "button", class: "tile", onclick: action }, icon(ic), h("span", {}, name, d));
-    bind(() => { if (pressed) b.setAttribute("aria-pressed", String(!!pressed())); d.textContent = detail(); });
+    const tag = o.link ? "a" : "button";
+    const b = h(tag, { type: o.link ? null : "button", href: o.link ? "#" : null, class: "tile" + (o.wide ? " wide" : ""), onclick: e => { e.preventDefault(); action(); } },
+      h("span", { class: "ic", "aria-hidden": "true" }, icon(ic)), h("span", { class: o.wide ? "grow" : null }, h("span", { class: "t" }, name), d), o.wide && o.link ? icon("chev") : null);
+    bind(() => { if (pressed) b.setAttribute("aria-pressed", String(!!pressed())); d.textContent = detail(); if (o.show) b.hidden = !o.show(); });
     return b;
   };
-  v.append(h("div", { class: "tiles" },
-    tile("Monochrome", "mono", () => get("effect.monochrome") > 0, () => get("effect.monochrome") > 0 ? pct(get("effect.monochrome")) : "Off", () => cmd("mono/toggle")),
-    tile("Gradient", "gradient", () => get("gradient.edge") !== "none", () => get("gradient.edge") === "none" ? "Off" : "From the " + get("gradient.edge"), () => cmd("mode/toggle")),
-    tile("Shake to toggle", "shake", () => get("gestures.shake_toggle"), () => get("gestures.shake_toggle") ? "On" : "Off", () => change("gestures.shake_toggle", !get("gestures.shake_toggle"))),
-    tile("Peek", "eye", null, () => "See behind it for 5 seconds", () => { if (!S.status.enabled) return toast("The blur is off, so there's nothing to peek behind."); cmd("peek/5"); })));
+  const tiles = h("div", { class: "tiles" },
+    tile("Guest Lock", "lock", null, () => "Hand over your " + PC + " with only the windows you choose", () => go("lock"), { link: true, wide: true, show: () => !!S.mac.lock }),
+    tile("Monochrome", "mono", () => get("effect.monochrome") > 0, () => get("effect.monochrome") > 0 ? "On · " + pct(get("effect.monochrome")) : "Off", () => cmd("mono/toggle")),
+    tile("Gradient", "gradient", () => get("gradient.edge") !== "none", () => get("gradient.edge") === "none" ? "Off · even blur" : "From the " + get("gradient.edge"), () => cmd("mode/toggle")),
+    tile("Texture", "grain", null, () => get("effect.texture") === "none" ? "None" : cap(get("effect.texture")) + " · " + get("effect.texture_strength"), () => go("look", "l-texture"), { link: true }),
+    tile("Tint", "tint", null, () => tintName(String(get("effect.tint")).toLowerCase()) + " · " + pct(get("effect.tint_opacity")), () => go("look"), { link: true }),
+    tile("Shake to toggle", "shake", () => get("gestures.shake_toggle"), () => get("gestures.shake_toggle") ? "On · shake the pointer" : "Off", () => change("gestures.shake_toggle", !get("gestures.shake_toggle")), { wide: true }));
+  v.append(tiles);
 
-  // The app in front.
-  const front = h("div", { class: "card gap" });
-  list(front, () => S.status.frontmost, () => {
-    const f = S.status.frontmost;
-    if (!f || !f.id) return [h("div", { class: "hint" }, "No app is in front on your " + PC + ".")];
-    const name = f.name || f.id;
-    return [h("div", { class: "row" }, avatar(f.id, name), h("div", { class: "grow" }, h("div", { class: "t" }, name), h("div", { class: "d" }, f.ignored ? "Ignored: the blur is off while it's in front" : "In front on your " + PC)),
-      h("button", { type: "button", class: "btn small", "aria-label": (f.ignored ? "Stop ignoring " : "Ignore ") + name, onclick: () => cmd("ignore/toggle") }, f.ignored ? "Stop ignoring" : "Ignore"))];
-  });
+  // What stays sharp besides the window in front.
   const pins = h("span", { class: "count" }), groups = h("span", { class: "count" });
   bind(() => { pins.textContent = S.mac.pinned.length || "None"; groups.textContent = S.settings.rules.groups.length || "None"; });
-  v.append(front, h("div", { class: "card gap" },
-    linkRow("Pinned windows", pins, () => go("apps", "l-pins")), linkRow("App groups", groups, () => go("apps", "l-groups"))));
+  v.append(h("h2", { class: "t-head" }, "Kept sharp"), h("div", { class: "card" },
+    linkRow("Pinned windows", pins, () => go("apps", "l-pins"), "pin"), linkRow("App groups", groups, () => go("apps", "l-groups"), "groups")));
+}
+
+/* The bar above the tabs: the app in front, to pin its window or ignore it. */
+function buildFront() {
+  const f = $("front");
+  list(f, () => [S.status.frontmost, S.status.focused_pinned], () => {
+    const fr = S.status.frontmost;
+    if (!fr || !fr.id) return [];
+    const name = fr.name || fr.id, pinned = !!S.status.focused_pinned;
+    return [avatar(fr.id, name), h("span", { class: "grow" }, h("span", { class: "t" }, name),
+      h("span", { class: "d" }, fr.ignored ? "Ignored · no blur while it's in front" : pinned ? "In front · window pinned" : "In front · stays sharp")),
+      h("button", { type: "button", class: "ibtn", "aria-pressed": String(pinned), "aria-label": (pinned ? "Unpin " : "Pin ") + name + "'s window", onclick: () => cmd("pin/toggle") }, icon("pin")),
+      h("button", { type: "button", class: "ibtn", "aria-pressed": String(!!fr.ignored), "aria-label": (fr.ignored ? "Stop ignoring " : "Ignore ") + name, onclick: () => cmd("ignore/toggle") }, icon("ignore"))];
+  });
 }
 
 /* ---- Look ---- */
 function buildLook(v) {
-  const which = h("p", { class: "foot", style: "margin-top:0" });
+  v.append(h("div", { class: "card", style: "padding:12px" }, preview()));
+  const which = h("p", { class: "foot" });
   bind(() => {
     const dark = get("general.dark_look");
     which.textContent = !dark ? "" : S.mac.dark ? `Your ${PC} is in dark mode, so you're editing the dark mode look.` : `Your ${PC} is in light mode, so you're editing the light mode look.`;
@@ -1187,7 +1259,7 @@ function buildLook(v) {
   }
   const picker = h("input", { type: "color", "aria-label": "Custom tint colour" });
   picker.addEventListener("input", () => change("effect.tint", picker.value.toLowerCase()));
-  const custom = h("span", { class: "sw custom" }, picker);
+  const custom = h("span", { class: "sw custom" }, icon("plus"), picker);
   bind(() => {
     const tint = String(get("effect.tint")).toLowerCase();
     for (const b of swatches.children) {
@@ -1197,7 +1269,8 @@ function buildLook(v) {
     const isCustom = tint.startsWith("#");
     custom.setAttribute("data-on", String(isCustom));
     picker.setAttribute("aria-label", isCustom ? "Custom tint colour, chosen" : "Custom tint colour");
-    if (isCustom) { custom.style.background = tint; if (document.activeElement !== picker) picker.value = tint; } else custom.style.background = "";
+    if (isCustom) { custom.style.background = tint; custom.firstChild.style.visibility = "hidden"; if (document.activeElement !== picker) picker.value = tint; }
+    else { custom.style.background = ""; custom.firstChild.style.visibility = ""; }
   });
   v.append(card("Look", [
     h("div", { class: "row col" }, h("div", { class: "t" }, "Tint colour"), h("div", { class: "swatches" }, swatches, custom)),
@@ -1216,7 +1289,7 @@ function buildLook(v) {
   v.append(card("Texture", [
     segments("Surface", P("effect.texture"), [["none", "None"], ["grain", "Grain"], ["frost", "Frost"], ["mist", "Mist"]]),
     slider("Strength", P("effect.texture_strength"), { disabled: () => get("effect.texture") === "none" }),
-  ], { reset: 2 }));
+  ], { reset: 2, id: "l-texture" }));
 }
 
 /* ---- Apps ---- */
@@ -1233,14 +1306,14 @@ function buildApps(v) {
   const ignored = h("div", { class: "card" });
   list(ignored, () => [rules().ignored_apps, S.mac.names], () => {
     const ids = rules().ignored_apps;
-    const rows = ids.map((id, i) => h("div", { class: "row" }, avatar(id, appName(id)), h("div", { class: "grow t" }, appName(id)),
-      h("button", { type: "button", class: "btn small", "aria-label": "Remove " + appName(id) + " from the ignored apps", onclick: () => change("rules.ignored_apps", without(ids, i)) }, "Remove")));
+    const rows = ids.map((id, i) => h("div", { class: "row" }, avatar(id, appName(id)), h("div", { class: "grow" }, h("div", { class: "t" }, appName(id)), h("div", { class: "d" }, "Never blurred")),
+      minus("Remove " + appName(id) + " from the ignored apps", () => change("rules.ignored_apps", without(ids, i)))));
     if (!ids.length) rows.push(h("div", { class: "hint" }, "No ignored apps. An ignored app turns the blur off while it's in front."));
-    rows.push(h("div", { class: "row" }, h("button", { type: "button", class: "btn wide", "data-f": "add", onclick: () => pickApp("Ignore an app", id => rules().ignored_apps.some(a => a.toLowerCase() === id.toLowerCase()),
-      id => { change("rules.ignored_apps", [...rules().ignored_apps, id]); closeSheet(); }) }, icon("plus"), "Add a running app")));
+    rows.push(addRow("Add a Running App", () => pickApp("Ignore an app", id => rules().ignored_apps.some(a => a.toLowerCase() === id.toLowerCase()),
+      id => { change("rules.ignored_apps", [...rules().ignored_apps, id]); closeSheet(); })));
     return rows;
   });
-  v.append(h("h2", { class: "label" }, "Ignored apps"), ignored);
+  v.append(h("h2", { class: "t-head" }, "Ignored apps"), ignored);
 
   // App groups.
   const groups = h("div", { class: "card" });
@@ -1250,30 +1323,31 @@ function buildApps(v) {
       return linkRow(groupTitle(g), avs, () => groupSheet(i));
     });
     if (!rows.length) rows.push(h("div", { class: "hint" }, "While one app of a group is in front, the others' front windows stay sharp too. Good for two apps side by side."));
-    rows.push(h("div", { class: "row" }, h("button", { type: "button", class: "btn wide", "data-f": "add", onclick: () => pickApp("New group with…", () => false, id => {
+    rows.push(addRow("New Group", () => pickApp("New group with…", () => false, id => {
       const next = [...rules().groups, { name: "", apps: [id] }];
       change("rules.groups", next);
       groupSheet(next.length - 1);
-    }) }, icon("plus"), "New group")));
+    })));
     return rows;
   });
-  v.append(h("h2", { class: "label", id: "l-groups" }, "App groups"), groups);
+  v.append(h("h2", { class: "t-head", id: "l-groups" }, "App groups"), groups);
 
   // Pinned windows.
   const pins = h("div", { class: "card" });
   list(pins, () => [S.mac.pinned, S.status.frontmost && S.status.frontmost.name, S.status.focused_pinned], () => {
     const p = S.mac.pinned;
     const rows = p.map(w => h("div", { class: "row" }, avatar(w.name, w.name), h("div", { class: "grow t" }, w.name),
-      h("button", { type: "button", class: "btn small", "aria-label": "Unpin " + w.name, onclick: () => push({ op: "unpin", id: w.id }) }, "Unpin")));
+      minus("Unpin " + w.name, () => push({ op: "unpin", id: w.id }))));
     if (!p.length) rows.push(h("div", { class: "hint" }, "A pinned window stays sharp whatever app you use, until you unpin it or quit Focal."));
+    rows.push(addRow("Pin a Window…", pinSheet, "pin"));
     const f = S.status.frontmost;
-    rows.push(h("div", { class: "row", style: "flex-wrap:wrap" },
-      h("button", { type: "button", class: "btn grow", "data-f": "pin", onclick: pinSheet }, "Pin a window…"),
+    const extra = [
       f && f.name ? h("button", { type: "button", class: "btn grow", onclick: () => cmd("pin/toggle") }, (S.status.focused_pinned ? "Unpin " : "Pin ") + f.name) : null,
-      p.length > 1 ? h("button", { type: "button", class: "btn grow danger", onclick: () => cmd("unpin/all") }, "Unpin all") : null));
+      p.length > 1 ? h("button", { type: "button", class: "btn grow danger", onclick: () => cmd("unpin/all") }, "Unpin All") : null].filter(Boolean);
+    if (extra.length) rows.push(h("div", { class: "row", style: "flex-wrap:wrap;gap:10px" }, extra));
     return rows;
   });
-  v.append(h("h2", { class: "label", id: "l-pins" }, "Pinned windows"), pins);
+  v.append(h("h2", { class: "t-head", id: "l-pins" }, "Pinned windows"), pins);
 }
 const groupTitle = g => g.name.trim() || g.apps.map(appName).join(" + ");
 
@@ -1297,15 +1371,15 @@ function groupSheet(i) {
     name.addEventListener("change", () => { if (name.value.trim() !== g.name) save({ ...g, name: name.value.trim() }); });
     name.addEventListener("keydown", e => { if (e.key === "Enter") name.blur(); });
     const apps = h("div", { class: "card" }, g.apps.map((id, j) => h("div", { class: "row" }, avatar(id, appName(id)), h("div", { class: "grow t" }, appName(id)),
-      h("button", { type: "button", class: "btn small", "aria-label": "Remove " + appName(id) + " from the group", onclick: () => {
+      minus("Remove " + appName(id) + " from the group", () => {
         const left = without(g.apps, j);
         // A group left empty is dropped, as on the Mac.
         if (!left.length) { change("rules.groups", without(rules().groups, i)); return closeSheet(); }
         save({ ...g, apps: left });
-      } }, "Remove"))),
-      h("div", { class: "row" }, h("button", { type: "button", class: "btn wide", onclick: () => pickApp("Add to " + groupTitle(g), id => g.apps.some(a => a.toLowerCase() === id.toLowerCase()),
-        id => { change("rules.groups", rules().groups.map((x, j) => j === i ? { ...g, apps: [...g.apps, id] } : x)); groupSheet(i); }) }, icon("plus"), "Add an app")));
-    const del = twoTap(h("button", { type: "button", class: "btn wide danger", style: "margin-top:14px" }), "Delete group", "Tap again to delete", () => {
+      }))),
+      addRow("Add an App", () => pickApp("Add to " + groupTitle(g), id => g.apps.some(a => a.toLowerCase() === id.toLowerCase()),
+        id => { change("rules.groups", rules().groups.map((x, j) => j === i ? { ...g, apps: [...g.apps, id] } : x)); groupSheet(i); })));
+    const del = twoTap(h("button", { type: "button", class: "btn wide danger", style: "margin-top:14px" }), "Delete Group", "Tap again to delete", () => {
       change("rules.groups", without(rules().groups, i));
       closeSheet();
     });
@@ -1313,20 +1387,126 @@ function groupSheet(i) {
   };
   openSheet("Group", draw);
 }
-async function pinSheet() {
-  openSheet("Pin a window", body => body.append(h("p", { class: "waiting" }, h("span", { class: "spin", "aria-hidden": "true" }), `Looking at your ${PC}'s windows…`)));
-  const r = await push({ op: "windows" });
+/* The windows on the Mac, for a sheet: `op` lists them, `pick` takes one. */
+async function windowSheet(title, op, pick, foot) {
+  openSheet(title, body => body.append(h("p", { class: "waiting" }, h("span", { class: "spin", "aria-hidden": "true" }), `Looking at your ${PC}'s windows…`)));
+  const r = await push({ op });
   const body = $("sheet-body");
   if ($("sheet").hidden || !r) return;
   const ws = r.windows || [];
   body.replaceChildren();
   if (ws.length) {
     body.append(h("div", { class: "card" }, ws.map(w => h("div", { class: "row" },
-      h("button", { type: "button", class: "link", onclick: () => { push({ op: "pin", id: w.id, pid: w.pid }); closeSheet(); } },
+      h("button", { type: "button", class: "link", onclick: () => { pick(w); closeSheet(); } },
         avatar(w.label, w.label), h("span", { class: "grow t" }, w.label), icon("plus"))))));
-  } else body.append(h("p", { class: "hint" }, "No windows to pin."));
-  body.append(h("p", { class: "foot" }, WIN ? "Only windows on screen can be pinned. They're listed by app and size."
-    : "Only windows on screen can be pinned. Full-screen apps each have their own Space. They're listed by app and size: Focal doesn't read window titles."));
+  } else body.append(h("p", { class: "hint" }, "No windows to choose from."));
+  body.append(h("p", { class: "foot" }, foot));
+}
+const WINDOWS_FOOT = WIN ? "Only windows on screen are listed, by app and size."
+  : "Only windows on screen are listed. Full-screen apps each have their own Space. They're listed by app and size: Focal doesn't read window titles.";
+const pinSheet = () => windowSheet("Pin a window", "windows", w => push({ op: "pin", id: w.id, pid: w.pid }), WINDOWS_FOOT);
+
+/* ---- Guest Lock (ADR-038) ----
+   The panel's card, from the phone. A phone can start a lock but never
+   end one: only the owner, at the Mac, can unlock. */
+const TIME_LIMITS = [[0, "Off"], [30, "30 min"], [60, "1 hour"], [120, "2 hours"]];
+const minutes = m => m >= 60 && m % 60 === 0 ? (m === 60 ? "1 hour" : m / 60 + " hours") : m + " min";
+function buildLock(v) {
+  v.append(h("p", { class: "foot", style: "margin:-6px 4px 6px;font-size:.94rem" },
+    `Everything but the windows below is blurred and can't be clicked, until you unlock at your ${PC} with Touch ID or your password. A privacy lock for guests you trust, not a security boundary.`));
+
+  // The windows.
+  const ws = h("div", { class: "card" });
+  list(ws, () => S.mac.lock && S.mac.lock.windows, () => {
+    const L = S.mac.lock;
+    if (!L) return [];
+    const rows = L.windows.map(w => h("div", { class: "row" }, avatar(w.name, w.name), h("div", { class: "grow t" }, w.name),
+      minus("Remove " + w.name + " from Guest Lock", () => push({ op: "lock-remove", id: w.id }))));
+    if (!L.windows.length) rows.push(h("div", { class: "hint" }, "Add the window your guest needs. Only the windows here stay usable."));
+    rows.push(addRow("Add a Window", () => windowSheet("Add a window", "lock-windows", w => push({ op: "lock-add", id: w.id, pid: w.pid }), WINDOWS_FOOT)));
+    return rows;
+  });
+  v.append(h("h2", { class: "t-head" }, "Windows a guest can use"), ws);
+
+  // A word on any browser among them, as on the Mac.
+  const notes = h("div", {});
+  list(notes, () => S.mac.lock && [S.mac.lock.browsers, S.mac.lock.waiting_for_guest], () => {
+    const L = S.mac.lock;
+    if (!L) return [];
+    return L.browsers.map(b => {
+      const risk = `In your own ${b.name} window, a guest can open a new tab and reach every site you're signed in to.`;
+      const rest = b.guest ? (L.waiting_for_guest ? " Waiting for the Guest window to open…" : " A Guest window has none of your accounts and is deleted when closed.")
+        : b.name === "Safari" ? " Lock a window of a Safari profile with no saved logins instead." : " Lock a window of a profile with no saved logins instead.";
+      return h("div", { class: "note" }, h("div", { class: "top" }, h("span", { class: "ic", "aria-hidden": "true" }, icon("shield")), h("p", {}, h("strong", {}, b.name + " keeps your sign-ins. "), risk + rest)),
+        b.guest && !L.waiting_for_guest ? h("button", { type: "button", class: "btn", onclick: () => push({ op: "lock-guest", id: b.id }) }, "Open a Guest Window") : null,
+        b.guest && L.waiting_for_guest ? h("p", { class: "waiting", style: "padding-left:48px" }, h("span", { class: "spin", "aria-hidden": "true" }), "Opening it on your " + PC + "…") : null);
+    });
+  });
+  v.append(notes);
+
+  // Basic or Strict.
+  const radios = h("div", { class: "radios", role: "radiogroup", "aria-label": "Keyboard" });
+  const radio = (strict, title, sub) => h("button", { type: "button", class: "radio", role: "radio", "data-v": String(strict), onclick: () => change("guest_lock.strict", strict) },
+    h("span", { class: "t" }, title), h("span", { class: "d" }, sub));
+  radios.append(radio(false, "Basic", "Shortcuts still work"), radio(true, "Strict", "Blocks app switching"));
+  radios.addEventListener("keydown", e => {
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+    e.preventDefault();
+    const next = !get("guest_lock.strict");
+    change("guest_lock.strict", next);
+    radios.children[next ? 1 : 0].focus();
+  });
+  const kbNote = h("p", { class: "foot" }), kbWarn = h("div", { class: "note warn" });
+  bind(() => {
+    const L = S.mac.lock;
+    if (!L) return;
+    const strict = !!get("guest_lock.strict");
+    for (const b of radios.children) { const on = b.dataset.v === String(strict); b.setAttribute("aria-checked", String(on)); b.tabIndex = on ? 0 : -1; }
+    kbNote.textContent = strict ? "Strict also blocks app switching, Mission Control, Spotlight and the app's own shortcuts. A focused password field turns it off."
+      : "Basic blurs the screen and takes every click. Keyboard shortcuts still work; apps they bring forward are sent away.";
+    kbWarn.hidden = L.strict_allowed || !strict;
+    kbWarn.replaceChildren(h("div", { class: "top" }, h("span", { class: "ic", "aria-hidden": "true" }, icon("shield")),
+      h("p", {}, `Strict needs Accessibility, so locks are Basic for now. On your ${PC}, in System Settings › Privacy & Security › Accessibility, turn on ${L.accessibility_holder || "Focal"}, then lock again.`)));
+  });
+  v.append(h("h2", { class: "t-head" }, "Keyboard"), radios, kbWarn, kbNote);
+
+  // The time limit.
+  const limit = () => get("guest_lock.time_limit");
+  v.append(h("h2", { class: "t-head" }, "Time limit"), h("div", { class: "card" }, segments(null, P("guest_lock.time_limit"), TIME_LIMITS.map(([m, t]) => [m, t, m ? t : "No time limit"]),
+    () => limit() === 0 ? "The lock lasts until you unlock it."
+      : TIME_LIMITS.some(c => c[0] === limit()) ? "When the time is up the chosen windows are blurred too, until you unlock."
+      : `${limit()} minutes, from the settings file. When the time is up the chosen windows are blurred too.`, "Time limit")));
+
+  const after = h("p", { class: "foot" });
+  bind(() => {
+    const L = S.mac.lock;
+    if (!L) return;
+    after.textContent = `Your phone can lock your ${PC}. Only you, at the ${PC}, can unlock it, with Touch ID or your password.` + (L.hotkey ? ` On the ${PC}, ${L.hotkey} locks to the window in front.` : "");
+  });
+  const noPass = h("div", { class: "note warn" }, h("div", { class: "top" }, h("span", { class: "ic", "aria-hidden": "true" }, icon("lock")),
+    h("p", {}, `This ${PC} has no login password, so nothing could unlock a lock. Set one in System Settings to use Guest Lock.`)));
+  bind(() => { noPass.hidden = !S.mac.lock || S.mac.lock.can_verify; });
+  v.append(noPass, after);
+}
+/* The bar above the tabs on Guest Lock: what will lock, and Lock Now. */
+function buildLockBar() {
+  const bar = $("lockbar");
+  const what = h("span", { class: "t" }), how = h("span", { class: "d" });
+  const now = h("button", { type: "button", class: "btn primary", onclick: lockNow }, icon("lock"), "Lock Now");
+  bar.append(h("span", { class: "grow" }, what, how), now);
+  bind(() => {
+    const L = S.mac.lock;
+    if (!L) return;
+    const n = L.windows.length;
+    what.textContent = !n ? "Add a window first" : n === 1 ? L.windows[0].name.replace(/ · .*/, "") + " only" : n + " windows";
+    const m = get("guest_lock.time_limit");
+    how.textContent = (get("guest_lock.strict") && L.strict_allowed ? "Strict" : "Basic") + " · " + (m ? "ends after " + minutes(m) : "until you unlock");
+    now.disabled = !n || !L.can_verify;
+  });
+}
+async function lockNow() {
+  const r = await push({ op: "lock-now" }, "lock-now");
+  if (r && r.locked) { say(`Locked. Unlock at your ${PC}.`); showLocked(); }
 }
 
 /* ---- Settings ---- */
@@ -1362,15 +1542,15 @@ function shortcutSheet(key, label) {
       save.disabled = !ok();
     };
     const row = h("div", { class: "mods", role: "group", "aria-label": "Modifier keys" }, ["ctrl", "alt", "shift", "cmd"].map(m => {
-      const b = h("button", { type: "button", class: "tile", "aria-pressed": String(mods.has(m)), style: "align-items:center;min-height:64px", "aria-label": KEYWORD[m] },
+      const b = h("button", { type: "button", class: "tile", "aria-pressed": String(mods.has(m)), "aria-label": KEYWORD[m] },
         h("span", { style: "font-size:1.3rem", "aria-hidden": "true" }, KEYCAP[m]), h("small", { "aria-hidden": "true" }, KEYWORD[m]));
       b.addEventListener("click", () => { mods.has(m) ? mods.delete(m) : mods.add(m); b.setAttribute("aria-pressed", String(mods.has(m))); paint(); });
       return b;
     }));
     const select = h("select", { class: "field", "aria-label": "Key" }, KEYS.map(x => h("option", { value: x, selected: x === k }, KEYWORD[x] || (KEYCAP[x] && x.length > 1 ? cap(x) : x.toUpperCase()))));
     select.addEventListener("change", () => { k = select.value; paint(); });
-    const save = h("button", { type: "button", class: "btn primary wide", style: "margin-top:14px", onclick: async () => { closeSheet(); await change("hotkeys." + key, spec()); } }, "Save shortcut");
-    const clear = h("button", { type: "button", class: "btn wide", style: "margin-top:10px", onclick: () => { closeSheet(); change("hotkeys." + key, ""); } }, "No shortcut");
+    const save = h("button", { type: "button", class: "btn primary wide", style: "margin-top:14px", onclick: async () => { closeSheet(); await change("hotkeys." + key, spec()); } }, "Save Shortcut");
+    const clear = h("button", { type: "button", class: "btn wide", style: "margin-top:10px", onclick: () => { closeSheet(); change("hotkeys." + key, ""); } }, "No Shortcut");
     body.append(show, note, row, select, save, clear, h("p", { class: "foot" }, `The shortcut works on your ${PC}'s keyboard, in any app.`));
     paint();
   });
@@ -1399,7 +1579,7 @@ function buildSettings(v) {
 
   const keysCard = h("div", { class: "card" });
   list(keysCard, () => S.settings.hotkeys, () => SHORTCUTS.map(([key, label]) => linkRow(label, keycaps(get("hotkeys." + key)), () => shortcutSheet(key, label))));
-  v.append(h("h2", { class: "label" }, "Shortcuts"), keysCard);
+  v.append(h("h2", { class: "t-head" }, "Shortcuts"), keysCard);
 
   // Updates.
   const up = h("div", { class: "card" });
@@ -1413,28 +1593,30 @@ function buildSettings(v) {
     else if (c && c.result === "done") line = `You have the newest version. Checked ${ago(c.at)}.`;
     else if (c && c.result === "checking") { line = "The check didn't finish. Try again."; warn = true; }
     else line = u.can_check ? "Focal looks for a new version once a day." : "This copy of Focal can't check by itself. The changelog says whether a newer one is out.";
-    const rows = [h("div", { class: "row" }, h("img", { src: "/icon.png", alt: "", width: 44, height: 44, style: "border-radius:11px" }),
+    const logo = h("span", { "aria-hidden": "true", style: "display:contents" });
+    logo.innerHTML = '<svg class="mark" style="width:44px;height:44px"><use href="#mark"/></svg>';
+    const rows = [h("div", { class: "row" }, logo.firstChild,
       h("div", { class: "grow" }, h("div", { class: "t" }, "Focal " + S.status.version), h("div", { class: "d" + (warn ? " warn" : ""), role: "status" }, line)))];
-    if (u.waiting) rows.push(h("div", { class: "row" }, h("button", { type: "button", class: "btn primary wide", onclick: () => { cmd("check-updates"); toast(`The update window is open on your ${PC}.`); } }, "Show the update on my " + PC)));
+    if (u.waiting) rows.push(h("div", { class: "row" }, h("button", { type: "button", class: "btn primary wide", onclick: () => { cmd("check-updates"); toast(`The update window is open on your ${PC}.`); } }, "Show the Update on My " + PC)));
     else if (u.can_check) rows.push(h("div", { class: "row" }, h("button", { type: "button", class: "btn wide", disabled: checking, onclick: () => push({ op: "check-updates" }) }, checking ? "Checking…" : "Check for Updates")));
-    rows.push(h("div", { class: "row" }, h("a", { class: "btn wide", href: u.changelog, target: "_blank", rel: "noopener noreferrer" }, u.can_check ? "What's new" : "Open the changelog")));
+    rows.push(h("div", { class: "row" }, h("a", { class: "btn wide", href: u.changelog, target: "_blank", rel: "noopener noreferrer" }, u.can_check ? "What's New" : "Open the Changelog")));
     return rows;
   });
-  v.append(h("h2", { class: "label" }, "Updates"), up, h("div", { class: "card gap" },
+  v.append(h("h2", { class: "t-head" }, "Updates"), up, h("div", { class: "card gap" },
     toggle("Check for updates automatically", P("general.check_for_updates"), "Once a day. Nothing installs until you click")));
 
   // This phone.
   const me = h("div", { class: "card" });
   const paired = h("div", { class: "d" });
   bind(() => { paired.textContent = `Paired as “${S.mac.device || device.name}”` + (S.mac.name ? ` with ${S.mac.name}` : ""); });
-  me.append(h("div", { class: "row" }, h("div", { class: "grow" }, h("div", { class: "t" }, "This phone"), paired)));
-  if (!standalone) me.append(linkRow("Add Focal to your Home Screen", null, homeSheet));
-  const forget = twoTap(h("button", { type: "button", class: "btn wide danger" }), "Forget this " + PC, "Tap again to forget", async () => {
+  me.append(h("div", { class: "row" }, h("span", { class: "ic", "aria-hidden": "true" }, icon("phone")), h("div", { class: "grow" }, h("div", { class: "t" }, "This phone"), paired)));
+  if (!standalone) me.append(linkRow("Add Focal to Your Home Screen", null, homeSheet));
+  const forget = twoTap(h("button", { type: "button", class: "btn wide danger" }), "Forget This " + PC, "Tap again to forget", async () => {
     await push({ op: "forget" });
     unpair(`This phone is no longer paired with your ${PC}, in Safari or on the Home Screen. Scan a new code to pair it again.`);
   });
   me.append(h("div", { class: "row" }, forget));
-  v.append(h("h2", { class: "label", id: "l-phone" }, "This phone"), me,
+  v.append(h("h2", { class: "t-head", id: "l-phone" }, "This phone"), me,
     h("p", { class: "foot" }, `Your phone talks to your ${PC} directly over your network, encrypted. Nothing goes through the internet.`));
 }
 
@@ -1493,41 +1675,61 @@ function closeSheet() {
 }
 
 /* ---- tabs and rendering ---- */
-const TABS = [["focus", "Focus", "Focal"], ["look", "Look", "Look"], ["apps", "Apps", "Windows & apps"], ["settings", "Settings", "Settings"]];
+/* The four tabs, and Guest Lock, which opens from Focus and keeps its tab lit. */
+const TABS = [["focus", "Focus", "Focus"], ["look", "Look", "Look"], ["apps", "Apps", "Windows & apps"], ["settings", "Settings", "Settings"]];
+const VIEWS = [...TABS, ["lock", "Focus", "Guest Lock"]];
 let tab = "focus";
 function go(name, anchor) {
-  if (!TABS.some(t => t[0] === name)) name = "focus";
+  if (!VIEWS.some(t => t[0] === name) || (name === "lock" && S && !S.mac.lock)) name = "focus";
   const changed = tab !== name;
   tab = name;
-  for (const [id, , title] of TABS) {
+  const lit = name === "lock" ? "focus" : name;
+  for (const [id, , title] of VIEWS) {
     $("v-" + id).hidden = id !== name;
-    $("tab-" + id).setAttribute("aria-current", id === name ? "page" : "false");
     if (id === name) { $("title-text").textContent = title; $("bar-title").textContent = title; }
   }
-  $("tabs").style.setProperty("--i", TABS.findIndex(t => t[0] === name));
+  for (const [id] of TABS) $("tab-" + id).setAttribute("aria-current", id === lit ? "page" : "false");
+  $("tabs").style.setProperty("--i", TABS.findIndex(t => t[0] === lit));
+  $("back").hidden = name !== "lock";
   if (!readAddress().secret || device) writeAddress();
   if (anchor && $(anchor)) $(anchor).scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   else if (changed) scrollTo(0, 0);
-  if (changed) { document.title = "Focal · " + TABS.find(t => t[0] === name)[1]; }
+  if (changed) { document.title = "Focal · " + VIEWS.find(t => t[0] === name)[2]; }
+  paintChrome();
   paintBar();
 }
-/* The status capsule: the Mac's name, and a dot for the blur's state. */
+/* The line at the top: whether this phone reaches the Mac, and which Mac. */
 const STATE_WORDS = { on: "blur on", off: "blur off", paused: "blur paused", peeking: "peeking" };
-function paintPill() {
-  const pill = $("pill"), name = S && S.mac.name || "Your " + PC;
-  const state = !online ? "bad" : !S ? "" : S.status.state === "on" ? "on" : S.status.state === "off" ? "" : "warn";
-  for (const c of ["on", "warn", "bad"]) pill.classList.toggle(c, c === state);
+function paintStatus() {
+  const st = $("status"), name = S && S.mac.name || "Your " + PC;
+  st.hidden = false;
+  st.classList.toggle("off", !online);
+  st.querySelector(".word").textContent = online ? "Connected" : "Not connected";
   $("mac-name").textContent = name;
-  const words = !online ? "offline" : S ? STATE_WORDS[S.status.state] || S.status.state : "";
-  pill.setAttribute("aria-label", `${name}${words ? ", " + words : ""}. Show this phone's pairing`);
+  const words = !online ? "not connected" : S ? STATE_WORDS[S.status.state] || S.status.state : "";
+  $("me").setAttribute("aria-label", `This phone. ${name}${words ? ", " + words : ""}`);
+}
+/* The floating bar: the power button, the app in front (or Lock Now on
+   Guest Lock), and the tabs. */
+function paintChrome() {
+  if (!S) return;
+  const st = S.status, power = $("power");
+  power.disabled = !online;
+  power.setAttribute("aria-pressed", String(!!st.enabled));
+  power.classList.toggle("paused", online && st.enabled && st.state === "paused");
+  power.setAttribute("aria-label", !online ? `Blur, unavailable while your ${PC} can't be reached` : st.state === "paused" ? "Blur, on but paused" : "Blur");
+  power.firstChild.replaceChildren(icon(online && st.enabled && st.state === "paused" ? "pause" : "power"));
+  const locking = tab === "lock" && !!S.mac.lock;
+  $("lockbar").hidden = !locking || !online;
+  $("front").hidden = locking || !online || !(st.frontmost && st.frontmost.id);
+  $("front").setAttribute("aria-label", "In front on your " + PC);
 }
 function render() {
   if (!S) return;
-  // The light behind the glass takes the colour of the tint in use.
-  const tint = String(S.settings.effect.tint).toLowerCase();
-  document.documentElement.style.setProperty("--tint", tint === "black" || tint === "graphite" ? "#7453f0" : tintHex(tint));
-  paintPill();
+  if (tab === "lock" && !S.mac.lock) go("focus");
+  paintStatus();
   for (const b of binders) b();
+  paintChrome();
   paintBar();
 }
 /* The top bar: its edge effect once anything is under it, and the title
@@ -1536,21 +1738,39 @@ let barFrame = 0;
 function paintBar() {
   barFrame = 0;
   if ($("app").hidden) return;
-  const under = $("title").getBoundingClientRect().bottom < $("pill").getBoundingClientRect().bottom + 4;
+  const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--top")) || 12;
+  const under = $("title").getBoundingClientRect().bottom < top + 52;
   document.body.classList.toggle("scrolled", scrollY > 2);
   document.body.classList.toggle("titled", under);
 }
 function build() {
   const tabs = $("tabs");
   for (const [id, label] of TABS) tabs.append(h("button", { type: "button", id: "tab-" + id, onclick: () => { go(id); $("title").focus({ preventScroll: true }); } }, icon(id), h("span", {}, label)));
-  $("pill").addEventListener("click", () => go("settings", "l-phone"));
-  $("pill").firstChild.prepend(icon("mac"));
+  $("power").addEventListener("click", () => {
+    if (!S) return;
+    S.status.enabled = !S.status.enabled;
+    S.status.state = S.status.enabled ? "on" : "off";
+    render();
+    say(S.status.enabled ? "Blur on" : "Blur off");
+    cmd("toggle", "power");
+  });
+  $("me").append(icon("phone"));
+  $("me").addEventListener("click", () => go("settings", "l-phone"));
+  $("back").append(icon("back"));
+  $("back").addEventListener("click", () => { go("focus"); $("title").focus({ preventScroll: true }); });
+  $("banner-icon").append(icon("wifioff"));
+  $("banner-retry").addEventListener("click", () => { clearTimeout(pollTimer); push({ op: "status" }, "status"); });
+  for (const id of ["pair-shield", "locked-shield"]) $(id).append(icon("shield"));
+  $("locked-icon").append(icon("lock"));
   addEventListener("scroll", () => { if (!barFrame) barFrame = requestAnimationFrame(paintBar); }, { passive: true });
   $("sheet-done").append(icon("close"));
   buildFocus($("v-focus"));
   buildLook($("v-look"));
   buildApps($("v-apps"));
   buildSettings($("v-settings"));
+  buildLock($("v-lock"));
+  buildFront();
+  buildLockBar();
   $("sheet-done").addEventListener("click", closeSheet);
   $("scrim").addEventListener("click", closeSheet);
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });

@@ -97,6 +97,24 @@ pub enum Op {
     },
     /// Look for a new version now, quietly: the answer shows in the state.
     CheckUpdates,
+    /// Guest Lock (ADR-038), as the panel's card does it: list the windows
+    /// that could be added to the lock, add or take one out, open a
+    /// browser's Guest window in place of its others, and lock. A phone can
+    /// start a lock but never end one (`GuestLock::pauses_phone`).
+    LockWindows,
+    LockAdd {
+        id: u64,
+        pid: i32,
+    },
+    LockRemove {
+        id: u64,
+    },
+    /// Open a Guest window of the browser one of the chosen windows
+    /// belongs to (by that window: the state carries no process IDs).
+    LockGuest {
+        id: u64,
+    },
+    LockNow,
     /// A secret that pairs another place on this phone: Safari, the Home
     /// Screen app (`Phone::invite`).
     Invite,
@@ -193,6 +211,8 @@ const PATHS: &[&str] = &[
     "hotkeys.ignore_app",
     "hotkeys.settings",
     "hotkeys.pin",
+    "guest_lock.strict",
+    "guest_lock.time_limit",
 ];
 
 /// The most ignored apps, groups, or apps in a group a phone may set, and
@@ -228,6 +248,11 @@ pub fn apply_set(view: &Settings, path: &str, value: &Value) -> Result<Settings,
         }
         "hotkeys" => {
             parse_hotkey(value.as_str().unwrap_or_default())?;
+        }
+        "guest_lock" if key == "time_limit" => {
+            if !(0..=crate::settings::MAX_TIME_LIMIT).contains(&s.guest_lock.time_limit) {
+                return Err("that time limit is out of range".into());
+            }
         }
         "rules" => {
             let r = &s.rules;
@@ -373,6 +398,14 @@ mod tests {
         assert!(op(r#"{"op":"set","path":"version","value":9}"#).is_err());
         assert!(op(r#"{"op":"reset","card":3}"#).is_err());
         assert!(op(r#"{"op":"launch-missiles"}"#).is_err());
+        // Guest Lock, as the panel's card does it. Nothing can unlock.
+        assert_eq!(op(r#"{"op":"lock-windows"}"#), Ok(Op::LockWindows));
+        assert_eq!(op(r#"{"op":"lock-add","id":41,"pid":7}"#), Ok(Op::LockAdd { id: 41, pid: 7 }));
+        assert_eq!(op(r#"{"op":"lock-remove","id":41}"#), Ok(Op::LockRemove { id: 41 }));
+        assert_eq!(op(r#"{"op":"lock-guest","id":41}"#), Ok(Op::LockGuest { id: 41 }));
+        assert_eq!(op(r#"{"op":"lock-now"}"#), Ok(Op::LockNow));
+        assert!(op(r#"{"op":"unlock"}"#).is_err());
+        assert!(op(r#"{"op":"cmd","cmd":"unlock"}"#).is_err());
     }
 
     #[test]
@@ -409,6 +442,8 @@ mod tests {
             "ctrl+alt+cmd+k"
         );
         assert_eq!(set("hotkeys.pin", json!("")).unwrap().hotkeys.pin, "");
+        assert!(set("guest_lock.strict", json!(true)).unwrap().guest_lock.strict);
+        assert_eq!(set("guest_lock.time_limit", json!(60)).unwrap().guest_lock.time_limit, 60);
         let groups =
             json!([{ "name": "Coding", "apps": ["com.microsoft.VSCode", "com.google.Chrome"] }]);
         assert_eq!(
@@ -445,6 +480,9 @@ mod tests {
             ("dark.blur", json!(1)),
             ("version", json!(2)),
             ("general.dark_look", json!("yes")),
+            ("guest_lock.time_limit", json!(-5)),
+            ("guest_lock.time_limit", json!(crate::settings::MAX_TIME_LIMIT + 1)),
+            ("guest_lock.strict", json!("yes")),
         ] {
             assert!(set(path, value.clone()).is_err(), "{path} = {value}");
         }

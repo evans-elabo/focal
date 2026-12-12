@@ -25,13 +25,21 @@ const MAX_BODY: usize = 32 * 1024;
 
 const PAGE: &str = include_str!("page.html");
 const ICON: &[u8] = include_bytes!("icon.png");
+/// The page's typefaces (SIL Open Font License, `fonts/OFL-*.txt`), served
+/// by Focal like everything else on the page: Sora for titles and numbers,
+/// Instrument Sans for the rest, in Latin and Latin Extended.
+const FONTS: [(&str, &[u8]); 3] = [
+    ("/fonts/sora.woff2", include_bytes!("fonts/sora-latin.woff2")),
+    ("/fonts/instrument-sans.woff2", include_bytes!("fonts/instrument-sans-latin.woff2")),
+    ("/fonts/instrument-sans-ext.woff2", include_bytes!("fonts/instrument-sans-latin-ext.woff2")),
+];
 /// No `start_url`: the icon then opens the address the page had when it
 /// was added, which carries the Home Screen app's invite (`page.html`).
-const MANIFEST: &str = r##"{"name":"Focal","short_name":"Focal","display":"standalone","background_color":"#0b0a12","theme_color":"#0b0a12","icons":[{"src":"/icon.png","sizes":"180x180","type":"image/png"}]}"##;
+const MANIFEST: &str = r##"{"name":"Focal","short_name":"Focal","display":"standalone","background_color":"#000000","theme_color":"#000000","icons":[{"src":"/icon.png","sizes":"180x180","type":"image/png"}]}"##;
 
 /// The page may run only its own inline script and talk only to Focal.
 const CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; \
-                   img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+                   img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 /// Answers an API call: its path, body and the address it came from, to
 /// an HTTP status and JSON.
@@ -310,6 +318,10 @@ fn route(request: &Request, handler: &Handler, peer: IpAddr) -> (u16, &'static s
             | "/apple-touch-icon-precomposed.png"
             | "/favicon.ico",
         ) => (200, "image/png", ICON.to_vec()),
+        ("GET", path) if FONTS.iter().any(|(p, _)| *p == path) => {
+            let font = FONTS.iter().find(|(p, _)| *p == path).map_or(&[][..], |(_, f)| *f);
+            (200, "font/woff2", font.to_vec())
+        }
         ("GET", "/manifest.webmanifest") => (
             200,
             "application/manifest+json",
@@ -561,6 +573,13 @@ mod tests {
             route(&req("GET", "/secret", "mac.local"), &handler, peer).0,
             404
         );
+        // The page's fonts come from Focal too, and are real WOFF2 files.
+        for (path, _) in FONTS {
+            let (code, kind, body) = route(&req("GET", path, "mac.local"), &handler, peer);
+            assert_eq!((code, kind), (200, "font/woff2"), "{path}");
+            assert_eq!(&body[..4], b"wOF2", "{path}");
+        }
+        assert_eq!(route(&req("GET", "/fonts/other.woff2", "mac.local"), &handler, peer).0, 404);
     }
 
     /// A real socket: the page, an API call, and stopping.

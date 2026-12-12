@@ -602,6 +602,14 @@ mod tests {
         assert!(e.handle(Command::LockWindows(vec![(99, 42)]), Source::Menu).is_empty(), "nothing chosen is on screen");
         assert!(!e.status().locked);
 
+        // A paired phone can start a lock (ADR-037), but never end one.
+        assert_eq!(e.handle(Command::LockWindows(vec![(8, 43)]), Source::Phone), vec![Action::LockStarted(Strength::Basic)]);
+        assert!(e.handle(Command::Unlock, Source::Phone).is_empty(), "a phone can't unlock");
+        assert!(e.status().locked);
+        e.handle(Command::SystemLocked, Source::System);
+        e.handle(Command::OwnerSignedIn, Source::System);
+        assert!(!e.status().locked);
+
         // Strict and a time limit, from the settings.
         let mut s = e.settings().clone();
         s.guest_lock.strict = true;

@@ -877,6 +877,11 @@ impl Controller {
                 let secret = self.phone.invite(&a.device, unix_now())?;
                 return Ok(json!({ "secret": secret }));
             }
+            // Guest Lock isn't on Windows yet (ADR-038); the page shows it
+            // only when the state has a "lock".
+            Op::LockWindows | Op::LockAdd { .. } | Op::LockRemove { .. } | Op::LockGuest { .. } | Op::LockNow => {
+                return Err("Guest Lock isn't on Windows yet".into());
+            }
         }
         self.update_status();
         Ok(Value::Null)

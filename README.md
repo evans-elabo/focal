@@ -89,16 +89,17 @@ The same commands work as URLs, with `/` between words: `open focal://blur/40`, 
 
 Turn on **Control from your phone** in More settings › Phone (or `focal phone on`), choose **Pair a phone…**, and scan the code with your phone's camera. Check that both screens show the same four digits, then click **Allow**. If the page doesn't open (some browsers, such as Chrome on Android, can't find `.local` names), choose **Use Address** for a code that opens the computer's IP address instead.
 
-The page that opens is a small app with everything the panel has, in four tabs:
+The page that opens is a small app with everything the panel has, in four tabs, with the power button and the app in front (Pin and Ignore) always at the bottom:
 
-- **Focus:** the power button, a live picture of what the blur looks like on your Mac, blur and tint, texture, and the quick switches (monochrome, gradient, shake, peek). It shows the app in front, with Ignore.
-- **Look:** tint colour, monochrome, opacity, fade, blur-free, the dark-mode look, the gradient and the texture, each with Reset.
+- **Focus:** the blur's strength and state, Peek, the quick switches (monochrome, gradient, shake), and ways into texture, tint, pinned windows, app groups and **Guest Lock**.
+- **Guest Lock** (Mac): choose the windows a guest can use, open a Guest window of Chrome, Edge or Brave, pick Basic or Strict and a time limit, and **Lock Now**. Your phone can lock your Mac but never unlock it: only you, at the Mac, can. While a lock is on, the phone shows that and waits.
+- **Look:** a live picture of the blur, tint colour, monochrome, opacity, fade, blur-free, the dark-mode look, the gradient and the texture, each with Reset.
 - **Apps:** what stays sharp, ignored apps, app groups and pinned windows (pin any window on screen).
 - **Settings:** gestures, general, shortcuts, updates (**Check for Updates** checks from your phone; installing happens on the Mac), and **Add Focal to your Home Screen**, which gives it its own icon and a full-screen view.
 
 Pair once. After that, opening Focal anywhere else on the phone (Safari from the camera's preview, the Home Screen icon) pairs itself with nothing to scan, as long as Focal was open on that phone in the last 10 minutes. It stays paired until you unpair the phone. If a new place shows the pairing steps, open Focal where it's working, come back and tap **Try again**.
 
-It follows your phone's light or dark mode and text size, and works with VoiceOver. It's off until you turn it on. Phone and Mac talk directly over your network, encrypted; nothing goes through the internet, and the phone needs to be on the same Wi-Fi. While it's on, Focal listens on port 7419 and answers only phones you allowed. A phone can't quit Focal or turn the remote off. Remove a phone in the same card on the Mac, or with **Forget this Mac** on the phone. How it works and why: [ADR-037](docs/adr/ADR-037-phone-remote-on-the-local-network.md).
+It's dark, follows your phone's text size, and works with VoiceOver. It's off until you turn it on. Phone and Mac talk directly over your network, encrypted; nothing goes through the internet, and the phone needs to be on the same Wi-Fi. While it's on, Focal listens on port 7419 and answers only phones you allowed. A phone can't quit Focal or turn the remote off. Remove a phone in the same card on the Mac, or with **Forget this Mac** on the phone. How it works and why: [ADR-037](docs/adr/ADR-037-phone-remote-on-the-local-network.md).
 
 **On Windows**, it's in Settings › Phone. The first time, click **Allow through firewall…** and approve Windows' administrator prompt: it adds one rule that lets phones reach Focal on its port, on private networks only. If Windows calls your home Wi-Fi a public network, the page links to network settings so you can make it private.
 
